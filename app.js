@@ -1,5 +1,5 @@
 /* ============================================================
-   JARVIS – Alltagshelfer                          Version 1.1.0
+   JARVIS – Alltagshelfer                          Version 1.2.0
 
    ===== HIER ANPASSEN (nur Standardwerte) =====
    Alles davon änderst du bequem in der App unter Verwaltung.    */
@@ -15,6 +15,9 @@ const STANDARD = {
   ruhe: { an: true, von: "22:00", bis: "07:00" },
   zeiten: { frueh: "07:30", vormittag: "10:00", mittag: "12:00", nachmittag: "15:00", abend: "18:30", nacht: "22:00", ohne: "09:00" },
   spaeter: [30, 60, 180],                                        // Minuten bei "Später"
+  person: "jarvis",                                              // jarvis oder friday
+  friday: { quelle: "iphone", natuerlich: "de-DE-SeraphinaMultilingualNeural" },
+  klang: 30,                                                     // Technik-Klang von Thorsten, 0 bis 100
   stimme: { an: true, quelle: "iphone", name: "", natuerlich: "de-DE-ConradNeural", tempo: 1, briefeLokal: true },
   stimmen: ["de-DE-ConradNeural", "de-DE-FlorianMultilingualNeural", "de-DE-KillianNeural", "de-DE-ChristophNeural", "de-DE-KasperNeural", "de-DE-RalfNeural", "de-DE-KatjaNeural", "de-DE-SeraphinaMultilingualNeural"],
   ton: "butler",
@@ -32,6 +35,23 @@ const STANDARD = {
     wieder_dringend: ["Zum {anzahl}. Mal, und ich zähle mit.", "Ich muss leider darauf bestehen."],
     erledigt: ["Sehr schön. Ein Punkt weniger.", "Notiert und abgehakt.", "Wusste ich doch.", "Erledigt. Ich ziehe mich zurück."],
     nichts: ["Heute liegt nichts an. Genieß es.", "Alles ruhig. Verdächtig ruhig."],
+    gruss_frueh: ["Guten Morgen, {name}."], gruss_tag: ["Hallo, {name}."], gruss_abend: ["Guten Abend, {name}."], gruss_nacht: ["Noch wach, {name}?"],
+  },
+  sprueche_friday: {
+    termin: ["{zeit}. Hab ich für dich im Blick.", "{zeit}. Plan schon mal den Weg ein."],
+    termin_jetzt: ["Los geht's!", "Jetzt. Du packst das."],
+    brief_vorher: ["Frist {zeit}. Machen wir das schnell weg?", "{zeit} ist Schluss. Noch hast du Luft."],
+    brief_heute: ["Letzter Tag, {name}. Ausreden sind aus.", "Heute oder nie. Eher heute."],
+    brief_danach: ["Die Frist war {zeit}. Komm, wir retten das jetzt."],
+    erste_locker: ["Nur so ein Gedanke. Kein Stress.", "Wenn du gerade eh stehst."],
+    erste_normal: ["Hey, da war doch was.", "Kleiner Schubs von mir."],
+    erste_dringend: ["Jetzt. Nicht gleich, jetzt.", "Das hier brennt ein bisschen."],
+    wieder_locker: ["Liegt immer noch da. Ich sag's nur."],
+    wieder_normal: ["Runde {anzahl}. Ich hab Zeit, du auch?", "Immer noch ich. Immer noch offen."],
+    wieder_dringend: ["Runde {anzahl}. Ich kann das den ganzen Tag.", "Netter Versuch. Ich bin noch da."],
+    erledigt: ["Na also!", "Boom. Weg damit.", "Läuft bei dir.", "Erledigt. Das war doch gar nicht so schlimm."],
+    nichts: ["Nichts los heute. Füße hoch!", "Leere Liste. Hab ich gern."],
+    gruss_frueh: ["Morgen, {name}!"], gruss_tag: ["Hey, {name}."], gruss_abend: ["Na, {name}? Feierabend?"], gruss_nacht: ["{name}, geh schlafen."],
   },
   kategorien: ["Rechnung", "Vertrag", "Behörde", "Versicherung", "Bank", "Gesundheit", "Wohnung", "Arbeit", "Sonstiges"],
   modelle: ["@cf/google/gemma-4-26b-a4b-it", "@cf/meta/llama-4-scout-17b-16e-instruct", "@cf/mistralai/mistral-small-3.1-24b-instruct"],
@@ -42,12 +62,13 @@ const STANDARD = {
 };
 /* ===== ENDE ANPASSEN ===== */
 
-const VERSION = "1.1.0", VERSION_DIENST = "1.1.0";
+const VERSION = "1.2.0", VERSION_DIENST = "1.1.0";
 const STUFEN = { locker: "Locker", normal: "Normal", dringend: "Dringend" };
 const ARTEN = { termin: "Termin", erinnerung: "Erinnerung", brief: "Brief" };
 const WDH = { "": "Einmalig", tag: "Täglich", werktags: "Montag bis Freitag", woche: "Wöchentlich", zweiwochen: "Alle 2 Wochen", monat: "Monatlich", quartal: "Alle 3 Monate", halbjahr: "Alle 6 Monate", jahr: "Jährlich" };
-const SPRUCH_NAMEN = { termin: "Termin, vorher", termin_jetzt: "Termin, genau zur Uhrzeit", brief_vorher: "Brief, vor der Frist", brief_heute: "Brief, letzter Tag", brief_danach: "Brief, Frist vorbei", erste_locker: "Locker, erstes Mal", erste_normal: "Normal, erstes Mal", erste_dringend: "Dringend, erstes Mal", wieder_locker: "Locker, wiederholt", wieder_normal: "Normal, wiederholt", wieder_dringend: "Dringend, wiederholt", erledigt: "Erledigt", nichts: "Nichts zu tun" };
-const SACHLICH = { termin: ["{zeit}"], termin_jetzt: ["Beginnt jetzt"], brief_vorher: ["Frist {zeit}"], brief_heute: ["Frist läuft heute ab"], brief_danach: ["Frist war {zeit}"], erste_locker: ["Fällig"], erste_normal: ["Fällig"], erste_dringend: ["Dringend fällig"], wieder_locker: ["Noch offen"], wieder_normal: ["Noch offen, {anzahl}. Erinnerung"], wieder_dringend: ["Dringend, {anzahl}. Erinnerung"], erledigt: ["Erledigt."], nichts: ["Heute ist nichts fällig."] };
+const SPRUCH_NAMEN = { termin: "Termin, vorher", termin_jetzt: "Termin, genau zur Uhrzeit", brief_vorher: "Brief, vor der Frist", brief_heute: "Brief, letzter Tag", brief_danach: "Brief, Frist vorbei", erste_locker: "Locker, erstes Mal", erste_normal: "Normal, erstes Mal", erste_dringend: "Dringend, erstes Mal", wieder_locker: "Locker, wiederholt", wieder_normal: "Normal, wiederholt", wieder_dringend: "Dringend, wiederholt", erledigt: "Erledigt", nichts: "Nichts zu tun", gruss_frueh: "Begrüßung morgens", gruss_tag: "Begrüßung tagsüber", gruss_abend: "Begrüßung abends", gruss_nacht: "Begrüßung nachts" };
+const PERSONEN = { jarvis: "Jarvis", friday: "Friday" };
+const SACHLICH = { termin: ["{zeit}"], termin_jetzt: ["Beginnt jetzt"], brief_vorher: ["Frist {zeit}"], brief_heute: ["Frist läuft heute ab"], brief_danach: ["Frist war {zeit}"], erste_locker: ["Fällig"], erste_normal: ["Fällig"], erste_dringend: ["Dringend fällig"], wieder_locker: ["Noch offen"], wieder_normal: ["Noch offen, {anzahl}. Erinnerung"], wieder_dringend: ["Dringend, {anzahl}. Erinnerung"], erledigt: ["Erledigt."], nichts: ["Heute ist nichts fällig."], gruss_frueh: ["Guten Morgen."], gruss_tag: ["Guten Tag."], gruss_abend: ["Guten Abend."], gruss_nacht: ["Guten Abend."] };
 const B = {
   haken: '<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="11"/><path class="ok" d="m10 15.5 3.5 3.5 6.5-7.5"/></svg>',
   ton: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>',
@@ -113,7 +134,11 @@ function stufe(e) {
   const tage = (new Date(e.datum + "T12:00") - new Date(heuteT() + "T12:00")) / 864e5;
   return tage <= 0 ? "dringend" : tage <= Math.max(0, ...S.ein.vorlaufBrief) ? "normal" : "locker";
 }
-const sprueche = () => S.ein.ton === "butler" ? S.ein.sprueche : SACHLICH;
+const ichBin = () => PERSONEN[S.ein.person] || "Jarvis";
+const spruchTeil = () => S.ein.person === "friday" ? "sprueche_friday" : "sprueche";
+/* {name} kennt der Dienst nicht, darum hier schon einsetzen. */
+const mitName = t => S.ein.name ? t.replaceAll("{name}", S.ein.name) : t.replace(/^\{name\}, (.)/, (_, c) => c.toUpperCase()).replace(/,? ?\{name\}/g, "");
+const sprueche = () => Object.fromEntries(Object.entries(S.ein.ton === "butler" ? S.ein[spruchTeil()] : SACHLICH).map(([k, l]) => [k, l.map(mitName)]));
 
 /* ---------- Verbindung zum Dienst ---------- */
 const dienstDa = () => !!(S.ein.dienst.url && S.ein.dienst.key);
@@ -210,32 +235,94 @@ async function statusHolen() {
 const sprechbar = t => t.replace(/\b0?(\d{1,2}):(\d{2})( Uhr)?/g, (_, h, m) => `${+h} Uhr${m === "00" ? "" : " " + +m}`).replace(/€/g, "Euro");
 const spieler = new Audio(); let sprechNr = 0, vorgewaermt = false;
 const STILLE = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
-const natuerlich = () => S.ein.stimme.quelle === "natuerlich" && dienstDa();
+const stimmTeil = () => S.ein.person === "friday" ? S.ein.friday : S.ein.stimme;
+const natuerlich = () => stimmTeil().quelle === "natuerlich" && dienstDa() && navigator.onLine;
 /* Alles, was aus einem Brief stammt. Bleibt bei eingeschaltetem Schutz auf dem iPhone. */
 const istBrief = e => e.art === "brief" || !!(e.absender || e.betrag || e.briefdatum || (e.fotos || []).length);
 const briefSchutz = () => natuerlich() && S.ein.stimme.briefeLokal;
-function still() { sprechNr++; spieler.pause(); if ("speechSynthesis" in window) speechSynthesis.cancel(); S.ring = "ruhe"; S.redet = false; }
+function still() { sprechNr++; spieler.pause(); if (S.tonEnde) S.tonEnde(); if (T.w) T.w.postMessage({ art: "stopp", bis: T.nr }); for (const a of T.offen.values()) a.nein(new Error("angehalten")); T.offen.clear(); if ("speechSynthesis" in window) speechSynthesis.cancel(); S.ring = "ruhe"; S.redet = false; }
+/* Wer spricht? Fällt eine Stimme aus, übernimmt die nächste: Azure, Thorsten, Anna. */
+function werSpricht(brief) {
+  if (natuerlich() && !(brief && S.ein.stimme.briefeLokal)) return "natuerlich";
+  return S.ein.person === "jarvis" && T.da && stimmTeil().quelle !== "iphone" ? "thorsten" : "iphone";
+}
 async function sprich(text, brief) {
   if (!S.ein.stimme.an) return melde("Vorlesen ist in der Verwaltung ausgeschaltet");
   if (S.redet) return still();
-  const nr = ++sprechNr; S.redet = true; text = sprechbar(text);
-  if (!natuerlich() || (brief && S.ein.stimme.briefeLokal) || !navigator.onLine) return sprichLokal(text, nr);
+  const nr = ++sprechNr, wer = werSpricht(brief); S.redet = true; text = sprechbar(text);
+  if (wer === "iphone") return sprichLokal(text, nr);
   /* iOS gibt Ton nur direkt beim Tippen frei: Spieler und Ersatzstimme jetzt schon wecken. */
-  spieler.onended = null; spieler.src = STILLE; spieler.play().catch(() => {});
+  spieler.src = STILLE; spieler.play().catch(() => {});
   if (!vorgewaermt && "speechSynthesis" in window) { vorgewaermt = true; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; u.lang = "de-DE"; speechSynthesis.speak(u); }
   S.ring = "denkt";
+  /* Thorsten rechnet Satz für Satz: Der erste läuft schon, während der Rest entsteht. */
+  const teile = wer === "thorsten" ? saetze(text) : [text], toene = teile.map(t => wer === "thorsten" ? thorstenTon(t, brief) : stimmeHolen(t));
+  toene.forEach(t => t.catch(() => {}));
+  let i = 0;
   try {
-    const ton = await stimmeHolen(text);
-    if (nr !== sprechNr) return;
-    if (S.tonUrl) URL.revokeObjectURL(S.tonUrl);
-    spieler.src = S.tonUrl = URL.createObjectURL(ton);
-    spieler.onended = () => { if (nr === sprechNr) { S.ring = "ruhe"; S.redet = false; } };
-    await spieler.play(); if (nr === sprechNr) S.ring = "spricht";
+    for (; i < teile.length; i++) { const ton = await toene[i]; if (nr !== sprechNr) return; await abspielen(ton, nr); if (nr !== sprechNr) return; if (i + 1 < teile.length) S.ring = "denkt"; }
+    S.ring = "ruhe"; S.redet = false;
   } catch (e) {
     if (nr !== sprechNr) return;
-    melde((e.name === "NotAllowedError" ? "Das iPhone hat den Ton blockiert" : e.message) + ". Anna springt ein."); sprichLokal(text, nr);
+    melde((e.name === "NotAllowedError" ? "Das iPhone hat den Ton blockiert" : e.message) + ". Anna springt ein."); sprichLokal(teile.slice(i).join(" "), nr);
   }
 }
+function abspielen(ton, nr) {
+  return new Promise((ok, nein) => {
+    if (S.tonUrl) URL.revokeObjectURL(S.tonUrl);
+    const aus = f => x => { S.tonEnde = spieler.onended = spieler.onerror = null; f(x); };
+    S.tonEnde = aus(ok); spieler.onended = aus(ok); spieler.onerror = aus(() => nein(new Error("Der Ton ließ sich nicht abspielen")));
+    spieler.src = S.tonUrl = URL.createObjectURL(ton);
+    spieler.play().then(() => { if (nr === sprechNr) S.ring = "spricht"; }, e => { if (e.name !== "AbortError") aus(nein)(e); });
+  });
+}
+const saetze = t => t.replace(/([^\d\s][.!?]) (?=[A-ZÄÖÜ0-9„])/g, "$1\n").split("\n").map(x => x.trim()).filter(Boolean);
+
+/* ---------- Thorsten (rechnet in stimme.js, komplett auf dem Gerät) ---------- */
+const T = { w: null, nr: 0, offen: new Map(), da: false, laedt: null, uhr: 0 };
+function thorstenStart() {
+  if (T.w) return T.w;
+  const w = T.w = new Worker("stimme.js");
+  w.onmessage = ({ data: d }) => {
+    if (d.art === "stand") { T.laedt = d.anteil; return ladeBalken(); }
+    if (d.art === "geladen") return thorstenFertig("");
+    const a = T.offen.get(d.nr);
+    if (a) { T.offen.delete(d.nr); d.art === "ton" ? a.ok(d.ton) : a.nein(new Error("Thorsten hat gepatzt: " + d.text)); }
+    else if (d.art === "fehler") thorstenFertig(d.text);
+  };
+  w.onerror = e => { e.preventDefault(); const l = T.laedt !== null; thorstenAus(); if (l) thorstenFertig("Hintergrundprozess gestoppt"); };
+  return w;
+}
+function thorstenAus() { clearTimeout(T.uhr); if (T.w) T.w.terminate(); T.w = null; for (const a of T.offen.values()) a.nein(new Error("Thorsten wurde unterbrochen")); T.offen.clear(); }
+/* Nach drei Minuten Pause wieder beenden, das spart Speicher. */
+function thorstenPause() { clearTimeout(T.uhr); T.uhr = setTimeout(() => { if (T.laedt === null && !T.offen.size) thorstenAus(); else thorstenPause(); }, 180000); }
+async function thorstenTon(text, brief) {
+  const wunsch = { text, stimme: "thorsten", tempo: S.ein.stimme.tempo, klang: S.ein.klang / 100 };
+  const da = brief ? null : await merkerLies(wunsch); if (da) return da;
+  const ton = await new Promise((ok, nein) => {
+    const nr = ++T.nr; let z = setTimeout(() => { T.offen.delete(nr); nein(new Error("Thorsten braucht zu lange")); }, 45000);
+    T.offen.set(nr, { ok: x => { clearTimeout(z); ok(x); }, nein: x => { clearTimeout(z); nein(x); } });
+    thorstenStart().postMessage({ art: "sprich", nr, ...wunsch }); thorstenPause();
+  });
+  const b = new Blob([ton], { type: "audio/wav" }); if (!brief) merkerSetz(wunsch, b); return b;
+}
+async function thorstenLaden() {
+  if (T.laedt !== null) return;
+  if (!("caches" in window) || !("Worker" in window)) return melde("Dieser Browser kann die Stimme nicht laden.");
+  thorstenAus(); T.laedt = 0; verwaltungNeu(); thorstenStart().postMessage({ art: "laden" });
+}
+async function thorstenFertig(fehler) {
+  T.laedt = null; T.da = !fehler;
+  if (fehler) { thorstenAus(); melde("Thorsten hat nicht geklappt: " + fehler + ". Schon Geladenes bleibt, versuch es einfach noch einmal."); }
+  else { S.ein.stimme.quelle = "thorsten"; await einSpeichern(); melde("Thorsten ist bereit."); }
+  verwaltungNeu();
+}
+async function thorstenWeg() {
+  if (!confirm("Thorsten vom iPhone löschen? Du kannst ihn jederzeit neu laden.")) return;
+  still(); thorstenAus(); await caches.delete("thorsten-1"); T.da = false; if (S.ein.stimme.quelle === "thorsten") S.ein.stimme.quelle = "iphone"; await einSpeichern(); verwaltungNeu(); melde("Thorsten ist gelöscht.");
+}
+function ladeBalken() { const b = $("#lade"); if (b) { b.value = T.laedt; $("#ladetext").textContent = `${Math.round(T.laedt * 100)} % geladen`; } }
+const verwaltungNeu = () => { if (S.tab === "verwaltung" && !S.gesperrt) verwaltung($("#seite")); };
 function sprichLokal(text, nr) {
   if (!("speechSynthesis" in window)) { S.redet = false; S.ring = "ruhe"; return; }
   speechSynthesis.cancel(); vorgewaermt = true;
@@ -245,12 +332,13 @@ function sprichLokal(text, nr) {
   u.onstart = () => { if (nr === sprechNr) S.ring = "spricht"; }; u.onend = u.onerror = () => { if (nr === sprechNr) { S.ring = "ruhe"; S.redet = false; } };
   S.sprecher = u; speechSynthesis.speak(u);
 }
-/* Schon Vorgelesenes kommt aus dem Zwischenspeicher (die letzten 40 Texte). */
+/* Schon Vorgelesenes kommt aus dem Zwischenspeicher (die letzten 80 Stücke). */
+const merkerName = async w => "./stimme/" + [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(w))))].map(x => x.toString(16).padStart(2, "0")).join("");
+async function merkerLies(w) { try { const r = await (await caches.open("stimme")).match(await merkerName(w)); return r ? await r.blob() : null; } catch { return null; } }
+async function merkerSetz(w, ton) { try { const c = await caches.open("stimme"); await c.put(await merkerName(w), new Response(ton)); const k = await c.keys(); for (const x of k.slice(0, Math.max(0, k.length - 80))) await c.delete(x); } catch { } }
 async function stimmeHolen(text) {
-  const wunsch = { text, stimme: S.ein.stimme.natuerlich, tempo: S.ein.stimme.tempo };
-  const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(wunsch))))].map(x => x.toString(16).padStart(2, "0")).join("");
-  const c = "caches" in window ? await caches.open("stimme").catch(() => null) : null, adresse = "./stimme/" + h, da = c && await c.match(adresse);
-  if (da) return da.blob();
+  const wunsch = { text, stimme: stimmTeil().natuerlich, tempo: S.ein.stimme.tempo }, da = await merkerLies(wunsch);
+  if (da) return da;
   const ab = new AbortController(), t = setTimeout(() => ab.abort(), 10000); let r;
   try { r = await fetch(S.ein.dienst.url + "/stimme", { method: "POST", headers: { "x-schluessel": S.ein.dienst.key, "content-type": "application/json" }, body: JSON.stringify(wunsch), signal: ab.signal }); if (r.ok) r = await r.blob(); }
   catch { throw new Error("Die natürliche Stimme ist nicht erreichbar"); } finally { clearTimeout(t); }
@@ -258,11 +346,9 @@ async function stimmeHolen(text) {
     const f = (await r.json().catch(() => ({}))).fehler;
     throw new Error({ stimme_fehlt: "Azure ist noch nicht eingerichtet", unbekannt: "Der Worker-Code ist noch der alte", stimme_schluessel: "Azure lehnt Schlüssel oder Region ab", stimme_voll: "Das Azure-Kontingent ist gerade erschöpft", stimme_name: "Diese Stimme kennt Azure nicht" }[f] || "Azure meldet einen Fehler");
   }
-  const ton = new Blob([r], { type: "audio/mpeg" });
-  if (c) { await c.put(adresse, new Response(ton)).catch(() => {}); const k = await c.keys(); for (const x of k.slice(0, Math.max(0, k.length - 40))) await c.delete(x); }
-  return ton;
+  const ton = new Blob([r], { type: "audio/mpeg" }); merkerSetz(wunsch, ton); return ton;
 }
-const gruss = () => { const h = new Date().getHours(); return (h < 4 ? "Noch wach" : h < 11 ? "Guten Morgen" : h < 18 ? "Hallo" : "Guten Abend") + (S.ein.name ? ", " + S.ein.name : "") + (h < 4 ? "?" : "."); };
+const gruss = () => { const d = new Date(), h = d.getHours(), l = sprueche()[h < 4 ? "gruss_nacht" : h < 11 ? "gruss_frueh" : h < 18 ? "gruss_tag" : "gruss_abend"]; return l[d.getDate() % l.length] || ""; };
 const mz = (n, a, b) => n === 1 ? a : `${n} ${b}`;
 const heutige = () => offen().filter(e => e.datum && e.datum <= heuteT()).sort((a, b) => wann(a) - wann(b));
 function lageSatz() {
@@ -274,15 +360,25 @@ function lageSatz() {
 }
 function vorleseText(e) {
   const z = !e.datum ? "" : e.art === "brief" ? `Frist ${tagWort(e.datum)}` : `${tagWort(e.datum)}${e.zeit ? " um " + e.zeit + " Uhr" : ""}`;
-  return [e.titel, e.absender && `von ${e.absender}`, e.betrag, z, e.notiz].filter(Boolean).join(". ") + ".";
+  let neu = "";
+  if (!e.erledigt && e.snooze > Date.now()) {
+    const t = `${tagWort(tagText(new Date(e.snooze)))} um ${uhrT(e.snooze)} Uhr`;
+    neu = e.art === "brief" ? `Ich erinnere dich wieder ${t}` : `verschoben auf ${t}`;
+  }
+  const wannT = neu && e.art !== "brief" ? `Ursprünglich ${z}, ${neu}` : [z, neu].filter(Boolean).join(". ");
+  return [e.titel + (e.absender ? `, von ${e.absender}` : ""), e.betrag, wannT, e.notiz].filter(Boolean).map(x => String(x).trim().replace(/([^.!?])$/, "$1.")).join(" ");
 }
 function tagVorlesen() {
   const zu = briefSchutz(), h = heutige().filter(e => !zu || !istBrief(e)), m = offen().filter(e => e.datum && tagWort(e.datum) === "morgen").sort((a, b) => wann(a) - wann(b));
   const mt = m.filter(e => !zu || !istBrief(e)).map(e => e.titel), mb = m.length - mt.length; if (mb) mt.push(mz(mb, "ein Brief", "Briefe"));
-  sprich([gruss(), lageSatz(), ...h.map(e => (e.datum < heuteT() ? "Noch offen: " : "") + (e.zeit && e.art !== "brief" ? `${e.zeit} Uhr, ` : "") + e.titel + "."), mt.length ? "Morgen: " + mt.join(", ") + "." : ""].filter(Boolean).join(" "));
+  sprich([gruss(), lageSatz(), ...h.map(e => {
+    const v = e.snooze > Date.now(), vt = v && tagText(new Date(e.snooze));
+    return (e.datum < heuteT() ? "Noch offen: " : "") + (!v && e.zeit && e.art !== "brief" ? `${e.zeit} Uhr, ` : "") + e.titel + (v ? `, verschoben auf ${vt === heuteT() ? "" : tagWort(vt) + " um "}${uhrT(e.snooze)} Uhr` : "") + ".";
+  }), mt.length ? "Morgen: " + mt.join(", ") + "." : ""].filter(Boolean).join(" "), !zu && [...h, ...m].some(istBrief));
 }
 
 /* ---------- Ring ---------- */
+const TON = { jarvis: { l: "143,220,255", m: "91,157,189", g: "70,160,205", h: "224,245,255" }, friday: { l: "255,179,128", m: "184,122,84", g: "214,120,60", h: "255,240,226" } };
 const FARBE = { locker: "#8fdcff", normal: "#ffb84d", dringend: "#ff6b66" };
 function ringLauf(cv, mitTag) {
   const g = cv.getContext("2d"); let zuletzt = 0, dreh = 0, p = 0;
@@ -299,26 +395,26 @@ function ringLauf(cv, mitTag) {
     dreh += ruhig ? 0 : dt * (S.ring === "denkt" ? .0032 : .00012);
     p += (((S.ring === "hoert" ? S.pegel : S.ring === "spricht" ? .35 + .3 * Math.abs(Math.sin(t / 130) * Math.sin(t / 310)) : 0)) - p) * .35;
     const puls = ruhig ? .5 : .5 + .5 * Math.sin(t / 1500);
-    const jetzt = new Date(), anteil = (jetzt.getHours() * 60 + jetzt.getMinutes()) / 1440;
+    const F = TON[S.ein.person] || TON.jarvis, jetzt = new Date(), anteil = (jetzt.getHours() * 60 + jetzt.getMinutes()) / 1440;
     const s = g.createRadialGradient(0, 0, 10, 0, 0, 112);
-    s.addColorStop(0, `rgba(70,160,205,${.16 + .06 * puls + p * .3})`); s.addColorStop(1, "rgba(70,160,205,0)");
+    s.addColorStop(0, `rgba(${F.g},${.16 + .06 * puls + p * .3})`); s.addColorStop(1, `rgba(${F.g},0)`);
     g.fillStyle = s; g.beginPath(); g.arc(0, 0, 112, 0, 7); g.fill();
     /* 24-Stunden-Kranz: Mitternacht oben */
     for (let i = 0; i < 96; i++) {
       const a = i / 96 * 2 * Math.PI - Math.PI / 2, gross = i % 24 === 0, stunde = i % 4 === 0;
-      g.strokeStyle = i / 96 <= anteil ? "rgba(143,220,255,.85)" : "rgba(91,157,189,.3)"; g.lineWidth = stunde ? 1.8 : 1;
+      g.strokeStyle = i / 96 <= anteil ? `rgba(${F.l},.85)` : `rgba(${F.m},.3)`; g.lineWidth = stunde ? 1.8 : 1;
       const r1 = gross ? 118 : stunde ? 122 : 126;
       g.beginPath(); g.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); g.lineTo(Math.cos(a) * 130, Math.sin(a) * 130); g.stroke();
     }
     /* innere Segmente */
     g.lineCap = "butt";
     for (const [r, b, n, l, v, al] of [[106, 5, 7, .62, 1, .55], [96, 1.2, 3, .8, -1.7, .7], [90, 2.5, 24, .45, .6, .35]]) {
-      g.strokeStyle = `rgba(143,220,255,${al * (.75 + .25 * puls)})`; g.lineWidth = b;
+      g.strokeStyle = `rgba(${F.l},${al * (.75 + .25 * puls)})`; g.lineWidth = b;
       for (let i = 0; i < n; i++) { const a = dreh * v + i / n * 2 * Math.PI; g.beginPath(); g.arc(0, 0, r, a, a + l * 2 * Math.PI / n); g.stroke(); }
     }
     /* Stimme */
     if (p > .01) {
-      g.strokeStyle = "rgba(224,245,255,.9)"; g.lineWidth = 2;
+      g.strokeStyle = `rgba(${F.h},.9)`; g.lineWidth = 2;
       for (let i = 0; i < 72; i++) { const a = i / 72 * 2 * Math.PI, h = 2 + 34 * p * (.35 + .65 * Math.abs(Math.sin(i * 1.7 + t / 90) * Math.cos(i * .6 - t / 170))); g.beginPath(); g.moveTo(Math.cos(a) * 84, Math.sin(a) * 84); g.lineTo(Math.cos(a) * (84 - h), Math.sin(a) * (84 - h)); g.stroke(); }
     }
     if (mitTag) {
@@ -326,7 +422,7 @@ function ringLauf(cv, mitTag) {
         if (e.datum !== heuteT() || (e.erledigt && e.vorbei)) continue;
         const d = new Date(wann(e)), a = (d.getHours() * 60 + d.getMinutes()) / 1440 * 2 * Math.PI - Math.PI / 2, x = Math.cos(a) * 139, y = Math.sin(a) * 139;
         g.beginPath(); g.arc(x, y, 5, 0, 7);
-        if (e.erledigt) { g.strokeStyle = "#5b9dbd"; g.lineWidth = 1.5; g.stroke(); } else { g.fillStyle = FARBE[stufe(e)]; g.fill(); }
+        if (e.erledigt) { g.strokeStyle = `rgb(${F.m})`; g.lineWidth = 1.5; g.stroke(); } else { g.fillStyle = FARBE[stufe(e)]; g.fill(); }
       }
       const a = anteil * 2 * Math.PI - Math.PI / 2;
       g.strokeStyle = "#eef9ff"; g.lineWidth = 2.4; g.beginPath(); g.moveTo(Math.cos(a) * 112, Math.sin(a) * 112); g.lineTo(Math.cos(a) * 133, Math.sin(a) * 133); g.stroke();
@@ -746,12 +842,22 @@ function verwaltung(w) {
   ${teil("Vorwarnung", `${feld("Termine: Minuten vorher, mit Komma getrennt", "vorlaufTermin", E.vorlaufTermin.join(", "))}${schalt("Termine auch genau zur Uhrzeit melden", "terminPuenktlich", E.terminPuenktlich)}${feld("Briefe: Tage vor der Frist", "vorlaufBrief", E.vorlaufBrief.join(", "))}${feld("Uhrzeit für Briefe", "briefZeit", E.briefZeit, "time")}${feld("Termin ins Archiv nach (Stunden)", "terminNachlauf", E.terminNachlauf, "number", zahl)}${feld("„Später“: Minuten zur Auswahl", "spaeter", E.spaeter.join(", "))}`)}
   ${teil("Nachtruhe", `${schalt("Nachts nicht stören", "ruhe.an", E.ruhe.an)}<div class="zwei">${feld("Von", "ruhe.von", E.ruhe.von, "time")}${feld("Bis", "ruhe.bis", E.ruhe.bis, "time")}</div><p class="leise klein">Eine Uhrzeit, die du selbst festlegst, gilt auch nachts. Nur Wiederholungen und Vorwarnungen warten bis zum Morgen. Die letzte Vorwarnung vor einem Termin und die Meldung zur Uhrzeit kommen immer.</p>`)}
   ${teil("Tageszeiten", `<p class="leise klein">Was ich meine, wenn du „morgen früh“ oder „heute Abend“ sagst.</p><div class="zwei">${Object.entries({ frueh: "Früh", vormittag: "Vormittag", mittag: "Mittag", nachmittag: "Nachmittag", abend: "Abend", nacht: "Nacht", ohne: "Tag ohne Uhrzeit" }).map(([k, n]) => feld(n, "zeiten." + k, E.zeiten[k], "time")).join("")}</div>`)}
-  ${teil("Stimme", `${schalt("Vorlesen", "stimme.an", E.stimme.an)}<div class="f"><span>Welche Stimme?</span>${wahl("quelle", { iphone: "iPhone", natuerlich: "Natürlich" }, E.stimme.quelle)}</div>
-    ${E.stimme.quelle === "natuerlich" ? `${S.status && !S.status.stimme ? `<div class="hinweis">Azure ist noch nicht verbunden, bis dahin spricht Anna.<br><button class="k" data-tu="azure">Azure einrichten</button></div>` : ""}<label class="f"><span>Stimme</span><select data-p="stimme.natuerlich">${auswahl(Object.fromEntries([...new Set([...E.stimmen, E.stimme.natuerlich])].map(x => [x, x.replace(/^[a-z]+-[A-Z]+-|Multilingual|Neural/g, "")])), E.stimme.natuerlich)}</select></label>${schalt("Briefe nur mit iPhone-Stimme vorlesen", "stimme.briefeLokal", E.stimme.briefeLokal)}<p class="leise klein">Die natürliche Stimme kommt von Microsoft, der gesprochene Text geht dorthin. Ist der Schalter an, bleiben Titel, Absender und Beträge aus Briefen auf dem iPhone.</p>`
-    : `<label class="f"><span>Stimme</span><select data-p="stimme.name">${auswahl({ "": "Standard", ...Object.fromEntries(stimmen.map(v => [v.name, v.name])) }, E.stimme.name)}</select></label>`}
-    <label class="f"><span>Tempo</span><input type="range" min="0.7" max="1.4" step="0.05" data-p="stimme.tempo" value="${E.stimme.tempo}"></label><button class="k breit" data-tu="probe">${B.ton}Probe hören</button>
-    ${E.stimme.quelle === "natuerlich" ? `<label class="f" style="margin-top:14px"><span>Stimmen zur Auswahl, eine pro Zeile</span><textarea data-p="stimmen" rows="5" autocapitalize="off" spellcheck="false">${esc(E.stimmen.join("\n"))}</textarea></label><button class="k breit" data-tu="azure">Azure-Anleitung</button>` : ""}`)}
-  ${teil("Ton und Sprüche", `<div class="f"><span>Ton</span>${wahl("ton", { butler: "Butler", sachlich: "Sachlich" }, E.ton)}</div>${feld("So nenne ich dich", "name", E.name)}<p class="leise klein">Ein Spruch pro Zeile, ich wechsle ab. Platzhalter: {zeit}, {anzahl}, {titel}, {betrag}, {absender}</p>${Object.entries(SPRUCH_NAMEN).map(([k, n]) => `<label class="f"><span>${n}</span><textarea data-p="sprueche.${k}" rows="3">${esc(E.sprueche[k].join("\n"))}</textarea></label>`).join("")}`)}
+  ${teil("Persönlichkeit", `<div class="f"><span>Wer hilft dir?</span>${wahl("person", PERSONEN, E.person)}</div><p class="leise klein">${E.person === "friday" ? "Friday ist locker und direkt. Sie hat eigene Sprüche, Farben und eine eigene Stimme." : "Jarvis ist der trockene Butler. Er hat eigene Sprüche, Farben und eine eigene Stimme."}</p>`)}
+  ${teil("Stimme", (() => {
+    const fr = E.person === "friday", q = stimmTeil().quelle, p = fr ? "friday" : "stimme";
+    const waehl = fr ? { iphone: "iPhone", natuerlich: "Azure" } : { thorsten: "Thorsten", natuerlich: "Azure", iphone: "iPhone" };
+    let t = `${schalt("Vorlesen", "stimme.an", E.stimme.an)}<div class="f"><span>Stimme von ${ichBin()}</span>${wahl("quelle", waehl, q)}</div>`;
+    if (q === "thorsten") t += T.laedt !== null ? `<p id="ladetext">${Math.round(T.laedt * 100)} % geladen</p><progress id="lade" max="1" value="${T.laedt}"></progress><p class="leise klein">Lass Jarvis solange geöffnet.</p>`
+      : T.da ? `<label class="f"><span>Technik-Klang (links aus, rechts deutlich)</span><input type="range" min="0" max="100" step="10" data-p="klang" value="${E.klang}"></label><p class="leise klein">Thorsten rechnet auf deinem iPhone. Kein Text verlässt das Gerät, auch bei Briefen nicht.</p>`
+      : `<div class="hinweis">Thorsten muss einmal geladen werden, rund 93 MB, am besten im WLAN. Bis dahin spricht Anna.<br><button class="k" data-tu="tladen">Thorsten laden</button></div>`;
+    if (q === "natuerlich") t += `${S.status && !S.status.stimme ? `<div class="hinweis">Azure ist noch nicht verbunden, bis dahin springt eine andere Stimme ein.<br><button class="k" data-tu="azure">Azure einrichten</button></div>` : ""}<label class="f"><span>Stimme</span><select data-p="${p}.natuerlich">${auswahl(Object.fromEntries([...new Set([...E.stimmen, stimmTeil().natuerlich])].map(x => [x, x.replace(/^[a-z]+-[A-Z]+-|Multilingual|Neural/g, "")])), stimmTeil().natuerlich)}</select></label>${schalt("Briefe nur auf dem iPhone vorlesen", "stimme.briefeLokal", E.stimme.briefeLokal)}<p class="leise klein">Azure gehört zu Microsoft, der gesprochene Text geht dorthin. Ist der Schalter an, bleiben Titel, Absender und Beträge aus Briefen auf dem iPhone.</p>`;
+    if (q === "iphone" || !T.da) t += `<label class="f"><span>iPhone-Stimme</span><select data-p="stimme.name">${auswahl({ "": "Standard", ...Object.fromEntries(stimmen.map(v => [v.name, v.name])) }, E.stimme.name)}</select></label>`;
+    t += `<label class="f"><span>Tempo</span><input type="range" min="0.7" max="1.4" step="0.05" data-p="stimme.tempo" value="${E.stimme.tempo}"></label><button class="k breit" data-tu="probe">${B.ton}Probe hören</button>`;
+    if (q === "natuerlich") t += `<label class="f" style="margin-top:14px"><span>Azure-Stimmen zur Auswahl, eine pro Zeile</span><textarea data-p="stimmen" rows="5" autocapitalize="off" spellcheck="false">${esc(E.stimmen.join("\n"))}</textarea></label><button class="k breit" data-tu="azure">Azure-Anleitung</button>`;
+    if (T.da && !fr) t += `<button class="k rot breit" data-tu="tweg" style="margin-top:10px">Thorsten löschen</button>`;
+    return t;
+  })())}
+  ${teil("Ton und Sprüche", `<div class="f"><span>Ton</span>${wahl("ton", { butler: "Mit Charakter", sachlich: "Sachlich" }, E.ton)}</div>${feld("So nenne ich dich", "name", E.name)}<p class="leise klein">Ein Spruch pro Zeile, ich wechsle ab. Hier stehen die Sprüche von ${ichBin()}. Platzhalter: {name}, {zeit}, {anzahl}, {titel}, {betrag}, {absender}</p>${Object.entries(SPRUCH_NAMEN).map(([k, n]) => `<label class="f"><span>${n}</span><textarea data-p="${spruchTeil()}.${k}" rows="3">${esc(E[spruchTeil()][k].join("\n"))}</textarea></label>`).join("")}`)}
   ${teil("Papiere", `<label class="f"><span>Ablage, eine Kategorie pro Zeile. Die letzte gilt für alles Übrige.</span><textarea data-p="kategorien" rows="9">${esc(E.kategorien.join("\n"))}</textarea></label>${schalt("Kopie von Mediathek-Fotos behalten", "fotoKopie", E.fotoKopie)}`)}
   ${teil("KI-Modelle", `<label class="f"><span>Der Reihe nach, eins pro Zeile. Fällt eins aus, übernimmt das nächste.</span><textarea data-p="modelle" rows="5" autocapitalize="off" spellcheck="false">${esc(E.modelle.join("\n"))}</textarea></label>`)}
   ${teil("Darstellung", `${schalt("Bewegung", "bewegung", E.bewegung)}${schalt("Scan-Linie beim Auslesen", "scan", E.scan)}`)}
@@ -762,13 +868,13 @@ function verwaltung(w) {
     const x = ev.target.closest("[data-p]"); if (!x) return;
     const pf = x.dataset.p.split("."), alt = pf.reduce((o, k) => o[k], E); let v = x.type === "checkbox" ? x.checked : x.value.trim();
     if (Array.isArray(alt)) { v = x.tagName === "TEXTAREA" ? v.split("\n").map(s => s.trim()).filter(Boolean) : v.split(/[,; ]+/).map(Number).filter(n => n > 0).slice(0, 6); if (!v.length && ["kategorien", "modelle", "spaeter", "stimmen"].includes(pf[0])) { melde("Mindestens ein Eintrag muss bleiben."); return verwaltung(w); } }
-    else if (typeof alt === "number") { v = Number(String(v).replace(",", ".")); if (!Number.isFinite(v) || v < (["sperreNach", "backupTage"].includes(pf[0]) ? 0 : pf[0] === "stufen" ? 5 : .5)) { melde(pf[0] === "stufen" ? "Mindestens 5 Minuten." : "Dieser Wert geht nicht."); return verwaltung(w); } }
+    else if (typeof alt === "number") { v = Number(String(v).replace(",", ".")); if (!Number.isFinite(v) || v < (["sperreNach", "backupTage", "klang"].includes(pf[0]) ? 0 : pf[0] === "stufen" ? 5 : .5)) { melde(pf[0] === "stufen" ? "Mindestens 5 Minuten." : "Dieser Wert geht nicht."); return verwaltung(w); } }
     else if (x.type === "time" && !v) return verwaltung(w);
     pf.slice(0, -1).reduce((o, k) => o[k], E)[pf.at(-1)] = v; S.nichts = "";
     await einSpeichern(); darstellung(); planBald(); melde("Gespeichert.");
   };
 }
-const darstellung = () => document.body.classList.toggle("bewegt", S.ein.bewegung);
+const darstellung = () => { document.body.classList.toggle("bewegt", S.ein.bewegung); document.body.classList.toggle("friday", S.ein.person === "friday"); };
 
 /* ---------- PIN ---------- */
 async function pinHash(pin, salz) { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveBits"]); return [...new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: salz, iterations: 210000 }, k, 256))].map(x => zwei(x.toString(16))).join(""); }
@@ -811,20 +917,22 @@ async function sperren() {
 }
 async function entsperren() {
   $("#app").hidden = true; $("#blatt").inert = true; $("#blatt").style.visibility = "hidden";
-  if (await kvLies("pin")) await pinFeld("Jarvis", "PIN eingeben", pinPruefen); else await pinNeu(true);
+  if (await kvLies("pin")) await pinFeld(ichBin(), "PIN eingeben", pinPruefen); else await pinNeu(true);
   S.gesperrt = false; $("#sperre").hidden = true; $("#sperre").innerHTML = ""; $("#app").hidden = false; $("#blatt").inert = false; $("#blatt").style.visibility = "";
-  await aufraeumen(); zeige(); statusHolen(); badge(); eintragOeffnen();
+  await aufraeumen(); zeige(); statusHolen(); badge(); eintragOeffnen(); vorwaermen();
 }
+/* Thorsten schon einmal wecken, damit der erste Satz schneller kommt. */
+function vorwaermen() { if (T.da && werSpricht(true) === "thorsten" && S.ein.stimme.an) setTimeout(() => { if (!S.gesperrt && !document.hidden) { thorstenStart().postMessage({ art: "wecken" }); thorstenPause(); } }, 1200); }
 function eintragOeffnen() { const e = S.oeffne && S.eintraege.find(x => x.id === S.oeffne); S.oeffne = ""; if (e && !S.gesperrt) { if ($("#blatt").hidden) editor(structuredClone(e)); } }
 
 /* ---------- Bedienung ---------- */
 $("#dock").onclick = ev => { const b = ev.target.closest("button"); if (!b) return; if (b.id === "mikro") aufnahme(); else zeige(b.dataset.tab); };
 $("#seite").addEventListener("click", async ev => {
   const b = ev.target.closest("[data-tu], [data-wahl] button"); if (!b) return;
-  if (b.dataset.w) { if (b.parentElement.dataset.wahl === "quelle") S.ein.stimme.quelle = b.dataset.w; else S.ein.ton = b.dataset.w; S.nichts = ""; await einSpeichern(); planBald(); return verwaltung($("#seite")); }
+  if (b.dataset.w) { const wo = b.parentElement.dataset.wahl; still(); if (wo === "quelle") stimmTeil().quelle = b.dataset.w; else S.ein[wo] = b.dataset.w; S.nichts = ""; darstellung(); await einSpeichern(); planBald(); return verwaltung($("#seite")); }
   const e = S.eintraege.find(x => x.id === b.closest("[data-id]")?.dataset.id);
   const tun = {
-    tag: tagVorlesen, tippen: () => tippen(), foto: brief, einrichten, azure, push: pushKnopf, backup,
+    tag: tagVorlesen, tippen: () => tippen(), foto: brief, einrichten, azure, tladen: thorstenLaden, tweg: thorstenWeg, push: pushKnopf, backup,
     nochmal: async () => { await planSenden(); await statusHolen(); if (S.verbunden) { zeige(); melde("Verbindung steht wieder."); } else melde(S.verbText); },
     haken: async () => { if (!e.erledigt) return erledigen(e); e.erledigt = null; e.vorbei = false; if (e.art === "termin" && wann(e) < Date.now()) return editor(Object.assign(structuredClone(e), { erledigt: null }), { titel: "Neuer Zeitpunkt" }); await sichern(e); zeige(); },
     auf: () => editor(structuredClone(e)), ton: () => sprich(vorleseText(e), istBrief(e)),
@@ -843,11 +951,11 @@ $("#blatt").addEventListener("click", ev => { if (ev.target.id === "blatt" && !$
 addEventListener("keydown", ev => { if (pinFeld.taste && !$("#sperre").hidden) pinFeld.taste(ev.key); else if (ev.key === "Escape" && !$("#blatt").hidden) blattZu(); });
 let versteckt = 0;
 document.addEventListener("visibilitychange", async () => {
-  if (document.hidden) { versteckt = Date.now(); return; }
+  if (document.hidden) { versteckt = Date.now(); if (T.w && T.laedt === null && !S.redet) thorstenAus(); return; }
   if (S.gesperrt || !versteckt) return;
   const weg = (Date.now() - versteckt) / 1000, auswahl = S.auswahl && Date.now() - S.auswahl < 6e5; versteckt = 0;
   if (weg >= S.ein.sperreNach && !auswahl) return sperren();
-  await aufraeumen(); if (S.tab !== "verwaltung") zeige(); statusHolen(); badge(); eintragOeffnen();
+  await aufraeumen(); if (S.tab !== "verwaltung") zeige(); statusHolen(); badge(); eintragOeffnen(); vorwaermen();
 });
 addEventListener("online", () => { if (!S.gesperrt) statusHolen(); });
 setInterval(() => { if (S.gesperrt || document.hidden) return; const u = $("#uhr"), t = uhrT(Date.now()); if (u && u.textContent !== t) { aufraeumen(); if ($("#blatt").hidden && S.tab === "heute") zeige(); } }, 5000);
@@ -862,6 +970,7 @@ if ("serviceWorker" in navigator) {
     if (await kvLies("version") !== VERSION) { await kvSetz("planOffen", true); await kvSetz("version", VERSION); }
   } catch { $("#sperre").hidden = false; $("#sperre").innerHTML = "<h1>Speicher gesperrt</h1><p>Der Browser lässt Jarvis nichts speichern. Privates Surfen ausschalten und neu öffnen.</p>"; return; }
   S.oeffne = new URLSearchParams(location.search).get("e") || ""; if (S.oeffne) history.replaceState(null, "", "./");
+  try { T.da = "caches" in window && !!await (await caches.open("thorsten-1")).match("./thorsten/fertig"); } catch { }
   darstellung(); navigator.storage?.persist?.().catch(() => {});
   if ("speechSynthesis" in window) speechSynthesis.getVoices();
   await entsperren();
