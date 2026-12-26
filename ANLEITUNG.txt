@@ -1,0 +1,44 @@
+JARVIS 1.0.0 – EINRICHTEN
+
+A) GITHUB
+1. Neues Repository anlegen, Name: Jarvis (Public).
+2. Add file > Upload files: alle Dateien aus diesem Ordner auswählen
+   (auch cloudflare-worker.js, die App kopiert dir daraus den Code).
+   ANLEITUNG.txt kannst du weglassen.
+3. Settings > Pages: Branch "main", Ordner "/ (root)", Save.
+4. Nach ein bis zwei Minuten in Safari öffnen:
+   https://hazewow.github.io/Jarvis/
+
+B) IPHONE
+1. In Safari: Teilen > Zum Home-Bildschirm.
+2. Jarvis ab jetzt nur noch über das Symbol öffnen. Safari und das
+   Symbol haben getrennte Speicher, und Mitteilungen gehen nur dort.
+3. PIN festlegen.
+
+C) CLOUDFLARE (führt dich die App durch: "Jetzt einrichten")
+1. Worker anlegen: Workers & Pages > Create application >
+   Hello World > Name "jarvis" > Deploy
+2. Datenbank anlegen: D1 SQL database > Create Database > "jarvis"
+3. Im Worker, Reiter Bindings > Add binding:
+     D1 database, Variable name DB, Datenbank jarvis
+     Workers AI,  Variable name AI
+4. Im Worker, Settings > Variables and Secrets > Add:
+     Typ Secret, Name SCHLUESSEL, Wert: in der App kopieren
+5. Im Worker, Settings > Trigger Events > Add > Cron Triggers:
+     * * * * *
+6. Im Worker "Edit code": alles löschen, Code aus der App einfügen,
+   Deploy.
+7. Adresse des Workers in der App eintragen, "Verbindung prüfen",
+   dann "Mitteilungen einschalten und testen".
+
+Der Gratis-Tarif erlaubt 5 Cron Triggers für das ganze Konto.
+Jarvis braucht einen davon.
+
+WO LIEGT WAS?
+iPhone:      alle Einträge, Fotos, Einstellungen, PIN
+Cloudflare:  Titel, Zeitpunkt, Absender und Betrag offener Einträge,
+             damit die Mitteilungen kommen
+KI:          Aufnahmen, Texte und Brieffotos nur zum Auslesen
+
+HANDY VERLOREN ODER SCHLÜSSEL WECHSELN
+Das Secret SCHLUESSEL im Worker ändern, der alte gilt sofort nicht mehr.
