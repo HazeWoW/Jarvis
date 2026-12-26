@@ -1,5 +1,5 @@
 /* ============================================================
-   JARVIS – Alltagshelfer                          Version 1.2.0
+   JARVIS – Alltagshelfer                          Version 1.3.0
 
    ===== HIER ANPASSEN (nur Standardwerte) =====
    Alles davon änderst du bequem in der App unter Verwaltung.    */
@@ -16,10 +16,9 @@ const STANDARD = {
   zeiten: { frueh: "07:30", vormittag: "10:00", mittag: "12:00", nachmittag: "15:00", abend: "18:30", nacht: "22:00", ohne: "09:00" },
   spaeter: [30, 60, 180],                                        // Minuten bei "Später"
   person: "jarvis",                                              // jarvis oder friday
-  friday: { quelle: "iphone", natuerlich: "de-DE-SeraphinaMultilingualNeural" },
-  klang: 30,                                                     // Technik-Klang von Thorsten, 0 bis 100
-  stimme: { an: true, quelle: "iphone", name: "", natuerlich: "de-DE-ConradNeural", tempo: 1, briefeLokal: true },
-  stimmen: ["de-DE-ConradNeural", "de-DE-FlorianMultilingualNeural", "de-DE-KillianNeural", "de-DE-ChristophNeural", "de-DE-KasperNeural", "de-DE-RalfNeural", "de-DE-KatjaNeural", "de-DE-SeraphinaMultilingualNeural"],
+  stimme: { an: true, quelle: "geraet", stil: "M2", klang: 30, name: "", tempo: 1 },   // Jarvis
+  friday: { quelle: "geraet", stil: "F4", klang: 10 },
+  schritte: 8,                                                   // mehr = feiner, aber langsamer
   ton: "butler",
   sprueche: {
     termin: ["{zeit}. Ich sage es lieber einmal zu oft.", "{zeit}. Nur, damit es keine Überraschung wird."],
@@ -62,7 +61,7 @@ const STANDARD = {
 };
 /* ===== ENDE ANPASSEN ===== */
 
-const VERSION = "1.2.0", VERSION_DIENST = "1.1.0";
+const VERSION = "1.3.0", VERSION_DIENST = "1.1.0";
 const STUFEN = { locker: "Locker", normal: "Normal", dringend: "Dringend" };
 const ARTEN = { termin: "Termin", erinnerung: "Erinnerung", brief: "Brief" };
 const WDH = { "": "Einmalig", tag: "Täglich", werktags: "Montag bis Freitag", woche: "Wöchentlich", zweiwochen: "Alle 2 Wochen", monat: "Monatlich", quartal: "Alle 3 Monate", halbjahr: "Alle 6 Monate", jahr: "Jährlich" };
@@ -236,27 +235,21 @@ const sprechbar = t => t.replace(/\b0?(\d{1,2}):(\d{2})( Uhr)?/g, (_, h, m) => `
 const spieler = new Audio(); let sprechNr = 0, vorgewaermt = false;
 const STILLE = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
 const stimmTeil = () => S.ein.person === "friday" ? S.ein.friday : S.ein.stimme;
-const natuerlich = () => stimmTeil().quelle === "natuerlich" && dienstDa() && navigator.onLine;
-/* Alles, was aus einem Brief stammt. Bleibt bei eingeschaltetem Schutz auf dem iPhone. */
+/* Alles, was aus einem Brief stammt. Wird nach dem Vorlesen nicht zwischengespeichert. */
 const istBrief = e => e.art === "brief" || !!(e.absender || e.betrag || e.briefdatum || (e.fotos || []).length);
-const briefSchutz = () => natuerlich() && S.ein.stimme.briefeLokal;
 function still() { sprechNr++; spieler.pause(); if (S.tonEnde) S.tonEnde(); if (T.w) T.w.postMessage({ art: "stopp", bis: T.nr }); for (const a of T.offen.values()) a.nein(new Error("angehalten")); T.offen.clear(); if ("speechSynthesis" in window) speechSynthesis.cancel(); S.ring = "ruhe"; S.redet = false; }
-/* Wer spricht? Fällt eine Stimme aus, übernimmt die nächste: Azure, Thorsten, Anna. */
-function werSpricht(brief) {
-  if (natuerlich() && !(brief && S.ein.stimme.briefeLokal)) return "natuerlich";
-  return S.ein.person === "jarvis" && T.da && stimmTeil().quelle !== "iphone" ? "thorsten" : "iphone";
-}
+const werSpricht = () => T.da && stimmTeil().quelle === "geraet" ? "geraet" : "iphone";
 async function sprich(text, brief) {
   if (!S.ein.stimme.an) return melde("Vorlesen ist in der Verwaltung ausgeschaltet");
   if (S.redet) return still();
-  const nr = ++sprechNr, wer = werSpricht(brief); S.redet = true; text = sprechbar(text);
+  const nr = ++sprechNr, wer = werSpricht(); S.redet = true; text = sprechbar(text);
   if (wer === "iphone") return sprichLokal(text, nr);
   /* iOS gibt Ton nur direkt beim Tippen frei: Spieler und Ersatzstimme jetzt schon wecken. */
   spieler.src = STILLE; spieler.play().catch(() => {});
   if (!vorgewaermt && "speechSynthesis" in window) { vorgewaermt = true; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; u.lang = "de-DE"; speechSynthesis.speak(u); }
   S.ring = "denkt";
-  /* Thorsten rechnet Satz für Satz: Der erste läuft schon, während der Rest entsteht. */
-  const teile = wer === "thorsten" ? saetze(text) : [text], toene = teile.map(t => wer === "thorsten" ? thorstenTon(t, brief) : stimmeHolen(t));
+  /* Satz für Satz: Der erste läuft schon, während der Rest entsteht. */
+  const teile = saetze(text), toene = teile.map(t => geraetTon(t, brief));
   toene.forEach(t => t.catch(() => {}));
   let i = 0;
   try {
@@ -276,52 +269,61 @@ function abspielen(ton, nr) {
     spieler.play().then(() => { if (nr === sprechNr) S.ring = "spricht"; }, e => { if (e.name !== "AbortError") aus(nein)(e); });
   });
 }
-const saetze = t => t.replace(/([^\d\s][.!?]) (?=[A-ZÄÖÜ0-9„])/g, "$1\n").split("\n").map(x => x.trim()).filter(Boolean);
+/* Sehr kurze Stücke klingen unsauber und kommen zum nächsten Satz, sehr lange werden am Komma geteilt. */
+function saetze(t) {
+  const roh = t.replace(/([^\d\s][.!?]) (?=[A-ZÄÖÜ0-9„])/g, "$1\n").split("\n").flatMap(x => x.length > 260 ? x.replace(/(.{120,}?,) /g, "$1\n").split("\n") : [x]).map(x => x.trim()).filter(Boolean), l = [];
+  for (const x of roh) l.length && l.at(-1).length < 10 ? l[l.length - 1] += " " + x : l.push(x);
+  if (l.length > 1 && l.at(-1).length < 10) { const e = l.pop(); l[l.length - 1] += " " + e; }
+  return l;
+}
 
-/* ---------- Thorsten (rechnet in stimme.js, komplett auf dem Gerät) ---------- */
+/* ---------- Stimmen auf dem Gerät (rechnen in stimme.js) ---------- */
+const STILE = { M1: "M1", M2: "M2", M3: "M3", M4: "M4", M5: "M5", F1: "F1", F2: "F2", F3: "F3", F4: "F4", F5: "F5" };
 const T = { w: null, nr: 0, offen: new Map(), da: false, laedt: null, uhr: 0 };
-function thorstenStart() {
+function geraetStart() {
   if (T.w) return T.w;
   const w = T.w = new Worker("stimme.js");
   w.onmessage = ({ data: d }) => {
     if (d.art === "stand") { T.laedt = d.anteil; return ladeBalken(); }
-    if (d.art === "geladen") return thorstenFertig("");
+    if (d.art === "start") { T.laedt = 1; return ladeBalken(); }
+    if (d.art === "geladen") return geraetFertig("");
     const a = T.offen.get(d.nr);
-    if (a) { T.offen.delete(d.nr); d.art === "ton" ? a.ok(d.ton) : a.nein(new Error("Thorsten hat gepatzt: " + d.text)); }
-    else if (d.art === "fehler") thorstenFertig(d.text);
+    if (a) { T.offen.delete(d.nr); d.art === "ton" ? a.ok(d.ton) : a.nein(new Error("Die Stimme hat gepatzt: " + d.text)); }
+    else if (d.art === "fehler") geraetFertig(d.text);
   };
-  w.onerror = e => { e.preventDefault(); const l = T.laedt !== null; thorstenAus(); if (l) thorstenFertig("Hintergrundprozess gestoppt"); };
+  w.onerror = e => { e.preventDefault(); const l = T.laedt !== null; geraetAus(); if (l) geraetFertig("Hintergrundprozess gestoppt"); };
   return w;
 }
-function thorstenAus() { clearTimeout(T.uhr); if (T.w) T.w.terminate(); T.w = null; for (const a of T.offen.values()) a.nein(new Error("Thorsten wurde unterbrochen")); T.offen.clear(); }
+function geraetAus() { clearTimeout(T.uhr); if (T.w) T.w.terminate(); T.w = null; for (const a of T.offen.values()) a.nein(new Error("Die Stimme wurde unterbrochen")); T.offen.clear(); }
 /* Nach drei Minuten Pause wieder beenden, das spart Speicher. */
-function thorstenPause() { clearTimeout(T.uhr); T.uhr = setTimeout(() => { if (T.laedt === null && !T.offen.size) thorstenAus(); else thorstenPause(); }, 180000); }
-async function thorstenTon(text, brief) {
-  const wunsch = { text, stimme: "thorsten", tempo: S.ein.stimme.tempo, klang: S.ein.klang / 100 };
+function geraetPause() { clearTimeout(T.uhr); T.uhr = setTimeout(() => { if (T.laedt === null && !T.offen.size) geraetAus(); else geraetPause(); }, 180000); }
+async function geraetTon(text, brief) {
+  const wunsch = { text, stil: stimmTeil().stil, tempo: S.ein.stimme.tempo, klang: stimmTeil().klang / 100, schritte: S.ein.schritte };
   const da = brief ? null : await merkerLies(wunsch); if (da) return da;
   const ton = await new Promise((ok, nein) => {
-    const nr = ++T.nr; let z = setTimeout(() => { T.offen.delete(nr); nein(new Error("Thorsten braucht zu lange")); }, 45000);
+    const nr = ++T.nr; let z = setTimeout(() => { T.offen.delete(nr); nein(new Error("Die Stimme braucht zu lange")); }, 120000);
     T.offen.set(nr, { ok: x => { clearTimeout(z); ok(x); }, nein: x => { clearTimeout(z); nein(x); } });
-    thorstenStart().postMessage({ art: "sprich", nr, ...wunsch }); thorstenPause();
+    geraetStart().postMessage({ art: "sprich", nr, ...wunsch }); geraetPause();
   });
   const b = new Blob([ton], { type: "audio/wav" }); if (!brief) merkerSetz(wunsch, b); return b;
 }
-async function thorstenLaden() {
+async function geraetLaden() {
   if (T.laedt !== null) return;
   if (!("caches" in window) || !("Worker" in window)) return melde("Dieser Browser kann die Stimme nicht laden.");
-  thorstenAus(); T.laedt = 0; verwaltungNeu(); thorstenStart().postMessage({ art: "laden" });
+  geraetAus(); T.laedt = 0; verwaltungNeu(); geraetStart().postMessage({ art: "laden" });
 }
-async function thorstenFertig(fehler) {
+async function geraetFertig(fehler) {
   T.laedt = null; T.da = !fehler;
-  if (fehler) { thorstenAus(); melde("Thorsten hat nicht geklappt: " + fehler + ". Schon Geladenes bleibt, versuch es einfach noch einmal."); }
-  else { S.ein.stimme.quelle = "thorsten"; await einSpeichern(); melde("Thorsten ist bereit."); }
+  if (fehler) { geraetAus(); melde("Das hat nicht geklappt: " + fehler + ". Schon Geladenes bleibt, versuch es einfach noch einmal."); }
+  else { S.ein.stimme.quelle = S.ein.friday.quelle = "geraet"; await einSpeichern(); melde("Jarvis und Friday haben jetzt ihre Stimmen."); }
   verwaltungNeu();
 }
-async function thorstenWeg() {
-  if (!confirm("Thorsten vom iPhone löschen? Du kannst ihn jederzeit neu laden.")) return;
-  still(); thorstenAus(); await caches.delete("thorsten-1"); T.da = false; if (S.ein.stimme.quelle === "thorsten") S.ein.stimme.quelle = "iphone"; await einSpeichern(); verwaltungNeu(); melde("Thorsten ist gelöscht.");
+async function geraetWeg() {
+  if (!confirm("Die Stimmen vom iPhone löschen? Du kannst sie jederzeit neu laden.")) return;
+  still(); geraetAus(); await caches.delete("sprecher-1"); T.da = false; verwaltungNeu(); melde("Die Stimmen sind gelöscht.");
 }
-function ladeBalken() { const b = $("#lade"); if (b) { b.value = T.laedt; $("#ladetext").textContent = `${Math.round(T.laedt * 100)} % geladen`; } }
+const ladeText = () => T.laedt >= 1 ? "Geladen. Ich probiere die Stimmen einmal aus." : `${Math.round(T.laedt * 100)} % geladen`;
+function ladeBalken() { const b = $("#lade"); if (b) { b.value = T.laedt; $("#ladetext").textContent = ladeText(); } }
 const verwaltungNeu = () => { if (S.tab === "verwaltung" && !S.gesperrt) verwaltung($("#seite")); };
 function sprichLokal(text, nr) {
   if (!("speechSynthesis" in window)) { S.redet = false; S.ring = "ruhe"; return; }
@@ -336,18 +338,6 @@ function sprichLokal(text, nr) {
 const merkerName = async w => "./stimme/" + [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(w))))].map(x => x.toString(16).padStart(2, "0")).join("");
 async function merkerLies(w) { try { const r = await (await caches.open("stimme")).match(await merkerName(w)); return r ? await r.blob() : null; } catch { return null; } }
 async function merkerSetz(w, ton) { try { const c = await caches.open("stimme"); await c.put(await merkerName(w), new Response(ton)); const k = await c.keys(); for (const x of k.slice(0, Math.max(0, k.length - 80))) await c.delete(x); } catch { } }
-async function stimmeHolen(text) {
-  const wunsch = { text, stimme: stimmTeil().natuerlich, tempo: S.ein.stimme.tempo }, da = await merkerLies(wunsch);
-  if (da) return da;
-  const ab = new AbortController(), t = setTimeout(() => ab.abort(), 10000); let r;
-  try { r = await fetch(S.ein.dienst.url + "/stimme", { method: "POST", headers: { "x-schluessel": S.ein.dienst.key, "content-type": "application/json" }, body: JSON.stringify(wunsch), signal: ab.signal }); if (r.ok) r = await r.blob(); }
-  catch { throw new Error("Die natürliche Stimme ist nicht erreichbar"); } finally { clearTimeout(t); }
-  if (!(r instanceof Blob)) {
-    const f = (await r.json().catch(() => ({}))).fehler;
-    throw new Error({ stimme_fehlt: "Azure ist noch nicht eingerichtet", unbekannt: "Der Worker-Code ist noch der alte", stimme_schluessel: "Azure lehnt Schlüssel oder Region ab", stimme_voll: "Das Azure-Kontingent ist gerade erschöpft", stimme_name: "Diese Stimme kennt Azure nicht" }[f] || "Azure meldet einen Fehler");
-  }
-  const ton = new Blob([r], { type: "audio/mpeg" }); merkerSetz(wunsch, ton); return ton;
-}
 const gruss = () => { const d = new Date(), h = d.getHours(), l = sprueche()[h < 4 ? "gruss_nacht" : h < 11 ? "gruss_frueh" : h < 18 ? "gruss_tag" : "gruss_abend"]; return l[d.getDate() % l.length] || ""; };
 const mz = (n, a, b) => n === 1 ? a : `${n} ${b}`;
 const heutige = () => offen().filter(e => e.datum && e.datum <= heuteT()).sort((a, b) => wann(a) - wann(b));
@@ -369,12 +359,11 @@ function vorleseText(e) {
   return [e.titel + (e.absender ? `, von ${e.absender}` : ""), e.betrag, wannT, e.notiz].filter(Boolean).map(x => String(x).trim().replace(/([^.!?])$/, "$1.")).join(" ");
 }
 function tagVorlesen() {
-  const zu = briefSchutz(), h = heutige().filter(e => !zu || !istBrief(e)), m = offen().filter(e => e.datum && tagWort(e.datum) === "morgen").sort((a, b) => wann(a) - wann(b));
-  const mt = m.filter(e => !zu || !istBrief(e)).map(e => e.titel), mb = m.length - mt.length; if (mb) mt.push(mz(mb, "ein Brief", "Briefe"));
+  const h = heutige(), m = offen().filter(e => e.datum && tagWort(e.datum) === "morgen").sort((a, b) => wann(a) - wann(b));
   sprich([gruss(), lageSatz(), ...h.map(e => {
     const v = e.snooze > Date.now(), vt = v && tagText(new Date(e.snooze));
     return (e.datum < heuteT() ? "Noch offen: " : "") + (!v && e.zeit && e.art !== "brief" ? `${e.zeit} Uhr, ` : "") + e.titel + (v ? `, verschoben auf ${vt === heuteT() ? "" : tagWort(vt) + " um "}${uhrT(e.snooze)} Uhr` : "") + ".";
-  }), mt.length ? "Morgen: " + mt.join(", ") + "." : ""].filter(Boolean).join(" "), !zu && [...h, ...m].some(istBrief));
+  }), m.length ? "Morgen: " + m.map(e => e.titel).join(", ") + "." : ""].filter(Boolean).join(" "), [...h, ...m].some(istBrief));
 }
 
 /* ---------- Ring ---------- */
@@ -815,14 +804,6 @@ async function einrichten() {
     if (s && s.passt && s.db) { setzVerbunden(true); planSenden(); $("[data-p]", w).onclick = pushKnopf; }
   };
 }
-function azure() {
-  const w = blatt(kopf("Azure-Stimme") + `<p class="leise">Einmalig, am besten am Rechner. Im Gratis-Tarif F0 entstehen keine Kosten.</p>
-    <div class="schritt"><h3>1. Speech anlegen</h3><ol><li>Auf portal.azure.com mit einem Microsoft-Konto anmelden. Beim ersten Mal kann eine Karte zur Prüfung verlangt werden.</li><li>„Ressource erstellen“, nach <code>Speech</code> suchen, Erstellen.</li><li>Ressourcengruppe neu: <code>jarvis</code>. Region: West Europe. Name frei wählbar.</li><li>Tarif: unbedingt <code>Free F0</code>. Dann Überprüfen + erstellen.</li></ol></div>
-    <div class="schritt"><h3>2. Schlüssel holen</h3><p>In der Ressource links „Schlüssel und Endpunkt“ öffnen. Du brauchst Schlüssel 1 und Standort/Region.</p></div>
-    <div class="schritt"><h3>3. In Cloudflare eintragen</h3><p>Im Worker unter Settings, Variables and Secrets, Add:</p><ul><li>Typ Secret, Name <code>AZURE_KEY</code>, Wert: Schlüssel 1</li><li>Typ Text, Name <code>AZURE_REGION</code>, Wert: die Region, zum Beispiel <code>westeurope</code></li></ul><p>Mit Deploy speichern.</p></div>
-    <button class="k haupt breit">Verbindung prüfen</button>`, { zu: () => zeige() });
-  $(".haupt", w).onclick = async () => { await statusHolen(); melde(!S.verbunden ? S.verbText || "Dienst nicht erreichbar" : S.status.stimme ? "Beides ist eingetragen. Ob es stimmt, zeigt „Probe hören“." : "AZURE_KEY oder AZURE_REGION fehlt noch im Worker."); };
-}
 async function pushKnopf() {
   try { await mitteilungenAn(); const r = await ruf("/test", "POST", {}); melde(r.gesendet ? "Testmitteilung ist unterwegs." : "Nicht angekommen: " + r.fehler); if (S.status) S.status.pushFehler = ""; if (S.tab === "heute") kopfMalen(); }
   catch (e) { melde(e.message); }
@@ -844,17 +825,14 @@ function verwaltung(w) {
   ${teil("Tageszeiten", `<p class="leise klein">Was ich meine, wenn du „morgen früh“ oder „heute Abend“ sagst.</p><div class="zwei">${Object.entries({ frueh: "Früh", vormittag: "Vormittag", mittag: "Mittag", nachmittag: "Nachmittag", abend: "Abend", nacht: "Nacht", ohne: "Tag ohne Uhrzeit" }).map(([k, n]) => feld(n, "zeiten." + k, E.zeiten[k], "time")).join("")}</div>`)}
   ${teil("Persönlichkeit", `<div class="f"><span>Wer hilft dir?</span>${wahl("person", PERSONEN, E.person)}</div><p class="leise klein">${E.person === "friday" ? "Friday ist locker und direkt. Sie hat eigene Sprüche, Farben und eine eigene Stimme." : "Jarvis ist der trockene Butler. Er hat eigene Sprüche, Farben und eine eigene Stimme."}</p>`)}
   ${teil("Stimme", (() => {
-    const fr = E.person === "friday", q = stimmTeil().quelle, p = fr ? "friday" : "stimme";
-    const waehl = fr ? { iphone: "iPhone", natuerlich: "Azure" } : { thorsten: "Thorsten", natuerlich: "Azure", iphone: "iPhone" };
-    let t = `${schalt("Vorlesen", "stimme.an", E.stimme.an)}<div class="f"><span>Stimme von ${ichBin()}</span>${wahl("quelle", waehl, q)}</div>`;
-    if (q === "thorsten") t += T.laedt !== null ? `<p id="ladetext">${Math.round(T.laedt * 100)} % geladen</p><progress id="lade" max="1" value="${T.laedt}"></progress><p class="leise klein">Lass Jarvis solange geöffnet.</p>`
-      : T.da ? `<label class="f"><span>Technik-Klang (links aus, rechts deutlich)</span><input type="range" min="0" max="100" step="10" data-p="klang" value="${E.klang}"></label><p class="leise klein">Thorsten rechnet auf deinem iPhone. Kein Text verlässt das Gerät, auch bei Briefen nicht.</p>`
-      : `<div class="hinweis">Thorsten muss einmal geladen werden, rund 93 MB, am besten im WLAN. Bis dahin spricht Anna.<br><button class="k" data-tu="tladen">Thorsten laden</button></div>`;
-    if (q === "natuerlich") t += `${S.status && !S.status.stimme ? `<div class="hinweis">Azure ist noch nicht verbunden, bis dahin springt eine andere Stimme ein.<br><button class="k" data-tu="azure">Azure einrichten</button></div>` : ""}<label class="f"><span>Stimme</span><select data-p="${p}.natuerlich">${auswahl(Object.fromEntries([...new Set([...E.stimmen, stimmTeil().natuerlich])].map(x => [x, x.replace(/^[a-z]+-[A-Z]+-|Multilingual|Neural/g, "")])), stimmTeil().natuerlich)}</select></label>${schalt("Briefe nur auf dem iPhone vorlesen", "stimme.briefeLokal", E.stimme.briefeLokal)}<p class="leise klein">Azure gehört zu Microsoft, der gesprochene Text geht dorthin. Ist der Schalter an, bleiben Titel, Absender und Beträge aus Briefen auf dem iPhone.</p>`;
-    if (q === "iphone" || !T.da) t += `<label class="f"><span>iPhone-Stimme</span><select data-p="stimme.name">${auswahl({ "": "Standard", ...Object.fromEntries(stimmen.map(v => [v.name, v.name])) }, E.stimme.name)}</select></label>`;
+    const p = E.person === "friday" ? "friday" : "stimme", m = stimmTeil();
+    let t = `${schalt("Vorlesen", "stimme.an", E.stimme.an)}<div class="f"><span>Womit spricht ${ichBin()}?</span>${wahl("quelle", { geraet: "Eigene Stimme", iphone: "Anna (iPhone)" }, m.quelle)}</div>`;
+    if (m.quelle === "geraet") t += T.laedt !== null ? `<p id="ladetext">${ladeText()}</p><progress id="lade" max="1" value="${T.laedt}"></progress><p class="leise klein">Lass die App solange geöffnet.</p>`
+      : T.da ? `<label class="f"><span>Stimme (M = Mann, F = Frau)</span><select data-p="${p}.stil">${auswahl(STILE, m.stil)}</select></label><label class="f"><span>Technik-Klang (links aus, rechts deutlich)</span><input type="range" min="0" max="100" step="10" data-p="${p}.klang" value="${m.klang}"></label><label class="f"><span>Feinheit</span><select data-p="schritte">${auswahl({ 5: "Schnell", 8: "Ausgewogen", 12: "Fein, dauert länger" }, String(E.schritte))}</select></label><p class="leise klein">Die Stimme wird auf deinem iPhone berechnet. Kein Text verlässt das Gerät, auch bei Briefen nicht.</p>`
+      : `<div class="hinweis">Die Stimmen für Jarvis und Friday müssen einmal geladen werden, rund 126 MB, am besten im WLAN. Bis dahin spricht Anna.<br><button class="k" data-tu="tladen">Stimmen laden</button></div>`;
+    if (m.quelle === "iphone" || !T.da) t += `<label class="f"><span>iPhone-Stimme</span><select data-p="stimme.name">${auswahl({ "": "Standard", ...Object.fromEntries(stimmen.map(v => [v.name, v.name])) }, E.stimme.name)}</select></label>`;
     t += `<label class="f"><span>Tempo</span><input type="range" min="0.7" max="1.4" step="0.05" data-p="stimme.tempo" value="${E.stimme.tempo}"></label><button class="k breit" data-tu="probe">${B.ton}Probe hören</button>`;
-    if (q === "natuerlich") t += `<label class="f" style="margin-top:14px"><span>Azure-Stimmen zur Auswahl, eine pro Zeile</span><textarea data-p="stimmen" rows="5" autocapitalize="off" spellcheck="false">${esc(E.stimmen.join("\n"))}</textarea></label><button class="k breit" data-tu="azure">Azure-Anleitung</button>`;
-    if (T.da && !fr) t += `<button class="k rot breit" data-tu="tweg" style="margin-top:10px">Thorsten löschen</button>`;
+    if (T.da) t += `<button class="k rot breit" data-tu="tweg" style="margin-top:10px">Stimmen löschen</button>`;
     return t;
   })())}
   ${teil("Ton und Sprüche", `<div class="f"><span>Ton</span>${wahl("ton", { butler: "Mit Charakter", sachlich: "Sachlich" }, E.ton)}</div>${feld("So nenne ich dich", "name", E.name)}<p class="leise klein">Ein Spruch pro Zeile, ich wechsle ab. Hier stehen die Sprüche von ${ichBin()}. Platzhalter: {name}, {zeit}, {anzahl}, {titel}, {betrag}, {absender}</p>${Object.entries(SPRUCH_NAMEN).map(([k, n]) => `<label class="f"><span>${n}</span><textarea data-p="${spruchTeil()}.${k}" rows="3">${esc(E[spruchTeil()][k].join("\n"))}</textarea></label>`).join("")}`)}
@@ -867,8 +845,8 @@ function verwaltung(w) {
   w.onchange = async ev => {
     const x = ev.target.closest("[data-p]"); if (!x) return;
     const pf = x.dataset.p.split("."), alt = pf.reduce((o, k) => o[k], E); let v = x.type === "checkbox" ? x.checked : x.value.trim();
-    if (Array.isArray(alt)) { v = x.tagName === "TEXTAREA" ? v.split("\n").map(s => s.trim()).filter(Boolean) : v.split(/[,; ]+/).map(Number).filter(n => n > 0).slice(0, 6); if (!v.length && ["kategorien", "modelle", "spaeter", "stimmen"].includes(pf[0])) { melde("Mindestens ein Eintrag muss bleiben."); return verwaltung(w); } }
-    else if (typeof alt === "number") { v = Number(String(v).replace(",", ".")); if (!Number.isFinite(v) || v < (["sperreNach", "backupTage", "klang"].includes(pf[0]) ? 0 : pf[0] === "stufen" ? 5 : .5)) { melde(pf[0] === "stufen" ? "Mindestens 5 Minuten." : "Dieser Wert geht nicht."); return verwaltung(w); } }
+    if (Array.isArray(alt)) { v = x.tagName === "TEXTAREA" ? v.split("\n").map(s => s.trim()).filter(Boolean) : v.split(/[,; ]+/).map(Number).filter(n => n > 0).slice(0, 6); if (!v.length && ["kategorien", "modelle", "spaeter"].includes(pf[0])) { melde("Mindestens ein Eintrag muss bleiben."); return verwaltung(w); } }
+    else if (typeof alt === "number") { v = Number(String(v).replace(",", ".")); if (!Number.isFinite(v) || v < (["sperreNach", "backupTage"].includes(pf[0]) || pf[1] === "klang" ? 0 : pf[0] === "stufen" ? 5 : .5)) { melde(pf[0] === "stufen" ? "Mindestens 5 Minuten." : "Dieser Wert geht nicht."); return verwaltung(w); } }
     else if (x.type === "time" && !v) return verwaltung(w);
     pf.slice(0, -1).reduce((o, k) => o[k], E)[pf.at(-1)] = v; S.nichts = "";
     await einSpeichern(); darstellung(); planBald(); melde("Gespeichert.");
@@ -921,8 +899,8 @@ async function entsperren() {
   S.gesperrt = false; $("#sperre").hidden = true; $("#sperre").innerHTML = ""; $("#app").hidden = false; $("#blatt").inert = false; $("#blatt").style.visibility = "";
   await aufraeumen(); zeige(); statusHolen(); badge(); eintragOeffnen(); vorwaermen();
 }
-/* Thorsten schon einmal wecken, damit der erste Satz schneller kommt. */
-function vorwaermen() { if (T.da && werSpricht(true) === "thorsten" && S.ein.stimme.an) setTimeout(() => { if (!S.gesperrt && !document.hidden) { thorstenStart().postMessage({ art: "wecken" }); thorstenPause(); } }, 1200); }
+/* Stimme schon einmal wecken, damit der erste Satz schneller kommt. */
+function vorwaermen() { if (werSpricht() === "geraet" && S.ein.stimme.an) setTimeout(() => { if (!S.gesperrt && !document.hidden) { geraetStart().postMessage({ art: "wecken", stil: stimmTeil().stil }); geraetPause(); } }, 1200); }
 function eintragOeffnen() { const e = S.oeffne && S.eintraege.find(x => x.id === S.oeffne); S.oeffne = ""; if (e && !S.gesperrt) { if ($("#blatt").hidden) editor(structuredClone(e)); } }
 
 /* ---------- Bedienung ---------- */
@@ -932,7 +910,7 @@ $("#seite").addEventListener("click", async ev => {
   if (b.dataset.w) { const wo = b.parentElement.dataset.wahl; still(); if (wo === "quelle") stimmTeil().quelle = b.dataset.w; else S.ein[wo] = b.dataset.w; S.nichts = ""; darstellung(); await einSpeichern(); planBald(); return verwaltung($("#seite")); }
   const e = S.eintraege.find(x => x.id === b.closest("[data-id]")?.dataset.id);
   const tun = {
-    tag: tagVorlesen, tippen: () => tippen(), foto: brief, einrichten, azure, tladen: thorstenLaden, tweg: thorstenWeg, push: pushKnopf, backup,
+    tag: tagVorlesen, tippen: () => tippen(), foto: brief, einrichten, tladen: geraetLaden, tweg: geraetWeg, push: pushKnopf, backup,
     nochmal: async () => { await planSenden(); await statusHolen(); if (S.verbunden) { zeige(); melde("Verbindung steht wieder."); } else melde(S.verbText); },
     haken: async () => { if (!e.erledigt) return erledigen(e); e.erledigt = null; e.vorbei = false; if (e.art === "termin" && wann(e) < Date.now()) return editor(Object.assign(structuredClone(e), { erledigt: null }), { titel: "Neuer Zeitpunkt" }); await sichern(e); zeige(); },
     auf: () => editor(structuredClone(e)), ton: () => sprich(vorleseText(e), istBrief(e)),
@@ -951,7 +929,7 @@ $("#blatt").addEventListener("click", ev => { if (ev.target.id === "blatt" && !$
 addEventListener("keydown", ev => { if (pinFeld.taste && !$("#sperre").hidden) pinFeld.taste(ev.key); else if (ev.key === "Escape" && !$("#blatt").hidden) blattZu(); });
 let versteckt = 0;
 document.addEventListener("visibilitychange", async () => {
-  if (document.hidden) { versteckt = Date.now(); if (T.w && T.laedt === null && !S.redet) thorstenAus(); return; }
+  if (document.hidden) { versteckt = Date.now(); if (T.w && T.laedt === null && !S.redet) geraetAus(); return; }
   if (S.gesperrt || !versteckt) return;
   const weg = (Date.now() - versteckt) / 1000, auswahl = S.auswahl && Date.now() - S.auswahl < 6e5; versteckt = 0;
   if (weg >= S.ein.sperreNach && !auswahl) return sperren();
@@ -967,10 +945,13 @@ if ("serviceWorker" in navigator) {
 (async function start() {
   try {
     S.ein = mischen(STANDARD, await kvLies("einstellungen")); S.eintraege = await lager("eintraege", "readonly", s => s.getAll()); S.backup = await kvLies("backup");
-    if (await kvLies("version") !== VERSION) { await kvSetz("planOffen", true); await kvSetz("version", VERSION); }
+    if (await kvLies("version") !== VERSION) { await kvSetz("planOffen", true); await kvSetz("version", VERSION);
+      /* Umzug auf 1.3.0: neue Stimmen vorwählen, Pakete und Töne der alten Stimmen löschen */
+      S.ein.stimme.quelle = S.ein.friday.quelle = "geraet"; await einSpeichern();
+      if ("caches" in window) for (const n of ["thorsten-1", "stimme"]) await caches.delete(n).catch(() => {}); }
   } catch { $("#sperre").hidden = false; $("#sperre").innerHTML = "<h1>Speicher gesperrt</h1><p>Der Browser lässt Jarvis nichts speichern. Privates Surfen ausschalten und neu öffnen.</p>"; return; }
   S.oeffne = new URLSearchParams(location.search).get("e") || ""; if (S.oeffne) history.replaceState(null, "", "./");
-  try { T.da = "caches" in window && !!await (await caches.open("thorsten-1")).match("./thorsten/fertig"); } catch { }
+  try { T.da = "caches" in window && !!await (await caches.open("sprecher-1")).match("./sprecher/fertig"); } catch { }
   darstellung(); navigator.storage?.persist?.().catch(() => {});
   if ("speechSynthesis" in window) speechSynthesis.getVoices();
   await entsperren();
