@@ -1,5 +1,5 @@
 /* ============================================================
-   JARVIS – Alltagshelfer                          Version 1.0.0
+   JARVIS – Alltagshelfer                          Version 1.1.0
 
    ===== HIER ANPASSEN (nur Standardwerte) =====
    Alles davon änderst du bequem in der App unter Verwaltung.    */
@@ -8,16 +8,19 @@ const STANDARD = {
   dienst: { url: "", key: "" },
   stufen: { locker: 1440, normal: 180, dringend: 30 },          // Minuten zwischen Erinnerungen
   vorlaufTermin: [1440, 120, 30],                                // Minuten vor dem Termin
+  terminPuenktlich: true,                                        // zusätzlich genau zur Uhrzeit melden
   vorlaufBrief: [7, 3, 1],                                       // Tage vor der Frist
   briefZeit: "09:00",
   terminNachlauf: 3,                                             // Stunden, dann wandert ein Termin ins Archiv
   ruhe: { an: true, von: "22:00", bis: "07:00" },
   zeiten: { frueh: "07:30", vormittag: "10:00", mittag: "12:00", nachmittag: "15:00", abend: "18:30", nacht: "22:00", ohne: "09:00" },
   spaeter: [30, 60, 180],                                        // Minuten bei "Später"
-  stimme: { an: true, name: "", tempo: 1 },
+  stimme: { an: true, quelle: "iphone", name: "", natuerlich: "de-DE-ConradNeural", tempo: 1, briefeLokal: true },
+  stimmen: ["de-DE-ConradNeural", "de-DE-FlorianMultilingualNeural", "de-DE-KillianNeural", "de-DE-ChristophNeural", "de-DE-KasperNeural", "de-DE-RalfNeural", "de-DE-KatjaNeural", "de-DE-SeraphinaMultilingualNeural"],
   ton: "butler",
   sprueche: {
     termin: ["{zeit}. Ich sage es lieber einmal zu oft.", "{zeit}. Nur, damit es keine Überraschung wird."],
+    termin_jetzt: ["Es ist so weit.", "Jetzt. Ich wünsche gutes Gelingen."],
     brief_vorher: ["Die Frist ist {zeit}. Noch ist alles entspannt.", "Frist {zeit}. Jetzt erledigt ist später gefreut."],
     brief_heute: ["Heute ist der letzte Tag. Ich muss darauf bestehen.", "Heute läuft die Frist ab. Ich gehe nicht weg."],
     brief_danach: ["Die Frist war {zeit}. Das sollten wir sofort klären."],
@@ -39,12 +42,12 @@ const STANDARD = {
 };
 /* ===== ENDE ANPASSEN ===== */
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0", VERSION_DIENST = "1.1.0";
 const STUFEN = { locker: "Locker", normal: "Normal", dringend: "Dringend" };
 const ARTEN = { termin: "Termin", erinnerung: "Erinnerung", brief: "Brief" };
 const WDH = { "": "Einmalig", tag: "Täglich", werktags: "Montag bis Freitag", woche: "Wöchentlich", zweiwochen: "Alle 2 Wochen", monat: "Monatlich", quartal: "Alle 3 Monate", halbjahr: "Alle 6 Monate", jahr: "Jährlich" };
-const SPRUCH_NAMEN = { termin: "Termin", brief_vorher: "Brief, vor der Frist", brief_heute: "Brief, letzter Tag", brief_danach: "Brief, Frist vorbei", erste_locker: "Locker, erstes Mal", erste_normal: "Normal, erstes Mal", erste_dringend: "Dringend, erstes Mal", wieder_locker: "Locker, wiederholt", wieder_normal: "Normal, wiederholt", wieder_dringend: "Dringend, wiederholt", erledigt: "Erledigt", nichts: "Nichts zu tun" };
-const SACHLICH = { termin: ["{zeit}"], brief_vorher: ["Frist {zeit}"], brief_heute: ["Frist läuft heute ab"], brief_danach: ["Frist war {zeit}"], erste_locker: ["Fällig"], erste_normal: ["Fällig"], erste_dringend: ["Dringend fällig"], wieder_locker: ["Noch offen"], wieder_normal: ["Noch offen, {anzahl}. Erinnerung"], wieder_dringend: ["Dringend, {anzahl}. Erinnerung"], erledigt: ["Erledigt."], nichts: ["Heute ist nichts fällig."] };
+const SPRUCH_NAMEN = { termin: "Termin, vorher", termin_jetzt: "Termin, genau zur Uhrzeit", brief_vorher: "Brief, vor der Frist", brief_heute: "Brief, letzter Tag", brief_danach: "Brief, Frist vorbei", erste_locker: "Locker, erstes Mal", erste_normal: "Normal, erstes Mal", erste_dringend: "Dringend, erstes Mal", wieder_locker: "Locker, wiederholt", wieder_normal: "Normal, wiederholt", wieder_dringend: "Dringend, wiederholt", erledigt: "Erledigt", nichts: "Nichts zu tun" };
+const SACHLICH = { termin: ["{zeit}"], termin_jetzt: ["Beginnt jetzt"], brief_vorher: ["Frist {zeit}"], brief_heute: ["Frist läuft heute ab"], brief_danach: ["Frist war {zeit}"], erste_locker: ["Fällig"], erste_normal: ["Fällig"], erste_dringend: ["Dringend fällig"], wieder_locker: ["Noch offen"], wieder_normal: ["Noch offen, {anzahl}. Erinnerung"], wieder_dringend: ["Dringend, {anzahl}. Erinnerung"], erledigt: ["Erledigt."], nichts: ["Heute ist nichts fällig."] };
 const B = {
   haken: '<svg viewBox="0 0 30 30"><circle cx="15" cy="15" r="11"/><path class="ok" d="m10 15.5 3.5 3.5 6.5-7.5"/></svg>',
   ton: '<svg viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>',
@@ -136,13 +139,30 @@ function planEintrag(e) {
   if (e.art === "termin") {
     const v = [...S.ein.vorlaufTermin].sort((a, b) => a - b);
     p.zeiten = v.map((m, i) => ({ t: t - m * 60000, hart: i === 0 })); p.endet = t;
-    if (!v.length) p.zeiten = [{ t, hart: true }], p.endet = null;
+    if (S.ein.terminPuenktlich || !v.length) { p.zeiten.push({ t, hart: true }); p.endet = t + 1; }
   } else if (e.art === "brief") {
     p.zeiten = S.ein.vorlaufBrief.filter(x => x > 0).map(x => { const d = new Date(t); d.setDate(d.getDate() - x); return { t: d.getTime() }; });
     p.ab = t; p.alle = S.ein.stufen.dringend;
   } else { p.ab = t; p.alle = S.ein.stufen[p.stufe]; }
   p.sig = [p.faellig, p.snooze, p.ab, p.alle, (p.zeiten || []).map(z => z.t).join(), JSON.stringify(S.ein.ruhe)].join("|");
   return p;
+}
+/* Wann meldet sich Jarvis zu diesem Eintrag als Nächstes? Gleiche Regeln wie im Dienst. */
+function naechsteMeldung(e) {
+  const p = planEintrag(e), j = Date.now(); if (!p) return null;
+  if (p.snooze > j) return p.snooze;
+  const r = S.ein.ruhe, min = z => { const [h, m] = z.split(":").map(Number); return h * 60 + m; };
+  const wach = t => { if (!r.an) return t; const d = new Date(t), x = d.getHours() * 60 + d.getMinutes(), v = min(r.von), b = min(r.bis); return v !== b && (v < b ? x >= v && x < b : x >= v || x < b) ? t + ((b - x + 1440) % 1440) * 60000 : t; };
+  const k = (p.zeiten || []).filter(z => z.t > j).map(z => z.hart ? z.t : wach(z.t)).filter(t => !p.endet || t < p.endet);
+  if (p.ab > j) k.push(p.ab);
+  return k.length ? Math.min(...k) : p.ab ? 0 : null;
+}
+function meldungsText(e) {
+  if (!e.datum || !/^\d{4}-\d\d-\d\d$/.test(e.datum)) return e.art === "brief" ? "Ohne Frist erinnere ich nicht." : "";
+  const n = naechsteMeldung(e);
+  if (n === null) return "Dafür ist es zu kurzfristig, ich kann nicht mehr erinnern.";
+  if (n === 0) return `Schon fällig. Ich erinnere alle ${dauer(e.art === "brief" ? S.ein.stufen.dringend : S.ein.stufen[e.stufe || "normal"])}.`;
+  return `Ich melde mich ${tagWort(tagText(new Date(n)), true)} um ${uhrT(n)}.`;
 }
 let planUhr;
 function planBald() { kvSetz("planOffen", true); badge(); clearTimeout(planUhr); planUhr = setTimeout(planSenden, 700); }
@@ -180,7 +200,7 @@ async function statusHolen() {
   try {
     const s = S.status = await ruf("/status", "GET", undefined, 15000);
     if (!s.passt) { setzVerbunden(false, "Der Schlüssel passt nicht"); return; }
-    setzVerbunden(true);
+    setzVerbunden(true); if (S.tab === "heute" && !S.gesperrt) kopfMalen();
     if (await kvLies("planOffen")) planSenden();
     if (s.geraete === 0 && pushGeht() && Notification.permission === "granted") await mitteilungenAn(true);
   } catch (e) { setzVerbunden(false, e.message); }
@@ -188,14 +208,59 @@ async function statusHolen() {
 
 /* ---------- Vorlesen ---------- */
 const sprechbar = t => t.replace(/\b0?(\d{1,2}):(\d{2})( Uhr)?/g, (_, h, m) => `${+h} Uhr${m === "00" ? "" : " " + +m}`).replace(/€/g, "Euro");
-function sprich(text) {
-  if (!S.ein.stimme.an || !("speechSynthesis" in window)) return melde("Vorlesen ist in der Verwaltung ausgeschaltet");
-  if (speechSynthesis.speaking) { speechSynthesis.cancel(); S.ring = "ruhe"; return; }
-  const u = new SpeechSynthesisUtterance(sprechbar(text));
+const spieler = new Audio(); let sprechNr = 0, vorgewaermt = false;
+const STILLE = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
+const natuerlich = () => S.ein.stimme.quelle === "natuerlich" && dienstDa();
+/* Alles, was aus einem Brief stammt. Bleibt bei eingeschaltetem Schutz auf dem iPhone. */
+const istBrief = e => e.art === "brief" || !!(e.absender || e.betrag || e.briefdatum || (e.fotos || []).length);
+const briefSchutz = () => natuerlich() && S.ein.stimme.briefeLokal;
+function still() { sprechNr++; spieler.pause(); if ("speechSynthesis" in window) speechSynthesis.cancel(); S.ring = "ruhe"; S.redet = false; }
+async function sprich(text, brief) {
+  if (!S.ein.stimme.an) return melde("Vorlesen ist in der Verwaltung ausgeschaltet");
+  if (S.redet) return still();
+  const nr = ++sprechNr; S.redet = true; text = sprechbar(text);
+  if (!natuerlich() || (brief && S.ein.stimme.briefeLokal) || !navigator.onLine) return sprichLokal(text, nr);
+  /* iOS gibt Ton nur direkt beim Tippen frei: Spieler und Ersatzstimme jetzt schon wecken. */
+  spieler.onended = null; spieler.src = STILLE; spieler.play().catch(() => {});
+  if (!vorgewaermt && "speechSynthesis" in window) { vorgewaermt = true; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; u.lang = "de-DE"; speechSynthesis.speak(u); }
+  S.ring = "denkt";
+  try {
+    const ton = await stimmeHolen(text);
+    if (nr !== sprechNr) return;
+    if (S.tonUrl) URL.revokeObjectURL(S.tonUrl);
+    spieler.src = S.tonUrl = URL.createObjectURL(ton);
+    spieler.onended = () => { if (nr === sprechNr) { S.ring = "ruhe"; S.redet = false; } };
+    await spieler.play(); if (nr === sprechNr) S.ring = "spricht";
+  } catch (e) {
+    if (nr !== sprechNr) return;
+    melde((e.name === "NotAllowedError" ? "Das iPhone hat den Ton blockiert" : e.message) + ". Anna springt ein."); sprichLokal(text, nr);
+  }
+}
+function sprichLokal(text, nr) {
+  if (!("speechSynthesis" in window)) { S.redet = false; S.ring = "ruhe"; return; }
+  speechSynthesis.cancel(); vorgewaermt = true;
+  const u = new SpeechSynthesisUtterance(text);
   u.lang = "de-DE"; u.rate = S.ein.stimme.tempo;
   const v = speechSynthesis.getVoices().find(x => x.name === S.ein.stimme.name); if (v) u.voice = v;
-  u.onstart = () => { S.ring = "spricht"; }; u.onend = u.onerror = () => { S.ring = "ruhe"; };
+  u.onstart = () => { if (nr === sprechNr) S.ring = "spricht"; }; u.onend = u.onerror = () => { if (nr === sprechNr) { S.ring = "ruhe"; S.redet = false; } };
   S.sprecher = u; speechSynthesis.speak(u);
+}
+/* Schon Vorgelesenes kommt aus dem Zwischenspeicher (die letzten 40 Texte). */
+async function stimmeHolen(text) {
+  const wunsch = { text, stimme: S.ein.stimme.natuerlich, tempo: S.ein.stimme.tempo };
+  const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(wunsch))))].map(x => x.toString(16).padStart(2, "0")).join("");
+  const c = "caches" in window ? await caches.open("stimme").catch(() => null) : null, adresse = "./stimme/" + h, da = c && await c.match(adresse);
+  if (da) return da.blob();
+  const ab = new AbortController(), t = setTimeout(() => ab.abort(), 10000); let r;
+  try { r = await fetch(S.ein.dienst.url + "/stimme", { method: "POST", headers: { "x-schluessel": S.ein.dienst.key, "content-type": "application/json" }, body: JSON.stringify(wunsch), signal: ab.signal }); if (r.ok) r = await r.blob(); }
+  catch { throw new Error("Die natürliche Stimme ist nicht erreichbar"); } finally { clearTimeout(t); }
+  if (!(r instanceof Blob)) {
+    const f = (await r.json().catch(() => ({}))).fehler;
+    throw new Error({ stimme_fehlt: "Azure ist noch nicht eingerichtet", unbekannt: "Der Worker-Code ist noch der alte", stimme_schluessel: "Azure lehnt Schlüssel oder Region ab", stimme_voll: "Das Azure-Kontingent ist gerade erschöpft", stimme_name: "Diese Stimme kennt Azure nicht" }[f] || "Azure meldet einen Fehler");
+  }
+  const ton = new Blob([r], { type: "audio/mpeg" });
+  if (c) { await c.put(adresse, new Response(ton)).catch(() => {}); const k = await c.keys(); for (const x of k.slice(0, Math.max(0, k.length - 40))) await c.delete(x); }
+  return ton;
 }
 const gruss = () => { const h = new Date().getHours(); return (h < 4 ? "Noch wach" : h < 11 ? "Guten Morgen" : h < 18 ? "Hallo" : "Guten Abend") + (S.ein.name ? ", " + S.ein.name : "") + (h < 4 ? "?" : "."); };
 const mz = (n, a, b) => n === 1 ? a : `${n} ${b}`;
@@ -212,8 +277,9 @@ function vorleseText(e) {
   return [e.titel, e.absender && `von ${e.absender}`, e.betrag, z, e.notiz].filter(Boolean).join(". ") + ".";
 }
 function tagVorlesen() {
-  const h = heutige(), m = offen().filter(e => e.datum && tagWort(e.datum) === "morgen").sort((a, b) => wann(a) - wann(b));
-  sprich([gruss(), lageSatz(), ...h.map(e => (e.datum < heuteT() ? "Noch offen: " : "") + (e.zeit && e.art !== "brief" ? `${e.zeit} Uhr, ` : "") + e.titel + "."), m.length ? "Morgen: " + m.map(e => e.titel).join(", ") + "." : ""].filter(Boolean).join(" "));
+  const zu = briefSchutz(), h = heutige().filter(e => !zu || !istBrief(e)), m = offen().filter(e => e.datum && tagWort(e.datum) === "morgen").sort((a, b) => wann(a) - wann(b));
+  const mt = m.filter(e => !zu || !istBrief(e)).map(e => e.titel), mb = m.length - mt.length; if (mb) mt.push(mz(mb, "ein Brief", "Briefe"));
+  sprich([gruss(), lageSatz(), ...h.map(e => (e.datum < heuteT() ? "Noch offen: " : "") + (e.zeit && e.art !== "brief" ? `${e.zeit} Uhr, ` : "") + e.titel + "."), mt.length ? "Morgen: " + mt.join(", ") + "." : ""].filter(Boolean).join(" "));
 }
 
 /* ---------- Ring ---------- */
@@ -286,6 +352,7 @@ function hinweise() {
   let h = "";
   if (!dienstDa()) h += `<div class="hinweis">Damit ich dich erinnern und Sprache verstehen kann, fehlt noch die Verbindung zu Cloudflare. Das sind einmalig sieben Schritte.<br><button class="k" data-tu="einrichten">Jetzt einrichten</button></div>`;
   else if (S.verbunden === false) h += `<div class="hinweis">${esc(S.verbText)}. Neue Erinnerungen sind gespeichert, aber noch nicht scharf.<br><button class="k" data-tu="nochmal">Erneut versuchen</button></div>`;
+  else if (S.status && S.status.passt && S.status.version < VERSION_DIENST) h += `<div class="hinweis">Der Code im Cloudflare-Worker ist noch die alte Version ${esc(S.status.version)}.<br><button class="k" data-tu="worker">Neuen Code kopieren</button></div>`;
   else if (pushGeht() && Notification.permission !== "granted") h += `<div class="hinweis">Mitteilungen sind noch aus. Ohne sie kann ich dich nicht erinnern.<br><button class="k" data-tu="push">Mitteilungen einschalten</button></div>`;
   else if (S.status && S.status.pushFehler) h += `<div class="hinweis">Die letzte Mitteilung kam nicht durch.<br><button class="k" data-tu="push">Neu anmelden</button></div>`;
   if (S.ein.backupTage && S.eintraege.length > 4 && Date.now() - (S.backup || 0) > S.ein.backupTage * 864e5) h += `<div class="hinweis">${S.backup ? "Das letzte Backup ist eine Weile her." : "Es gibt noch kein Backup."}<br><button class="k" data-tu="backup">Jetzt sichern</button></div>`;
@@ -399,18 +466,20 @@ async function editor(e, { neu, titel, hinweis, fertig, abbruch } = {}) {
       : `<div class="zwei"><label class="f"><span>Tag</span><input type="date" name="datum" value="${esc(e.datum)}"></label><label class="f"><span>Uhrzeit</span><input type="time" name="zeit" value="${esc(e.zeit)}"></label></div>`}
       ${art === "erinnerung" ? `<div class="f"><span>Dringlichkeit, erinnert alle ${dauer(S.ein.stufen[e.stufe || "normal"])}</span>${wahl("stufe", STUFEN, e.stufe || "normal")}</div>` : ""}
       ${!br || e.wdh ? `<label class="f"><span>Wiederholung</span><select name="wdh">${auswahl(WDH, e.wdh || "")}</select></label>` : ""}
+      ${e.erledigt ? "" : `<p class="klein" id="merk" style="color:var(--eis)"></p>`}
       <label class="f"><span>Notiz</span><textarea name="notiz" rows="2">${esc(e.notiz)}</textarea></label>
       <button class="k haupt breit" data-a="speichern">${neu ? "Passt so" : "Änderungen speichern"}</button>
       ${!neu ? `<div class="reihe" style="margin-top:10px">${art === "termin" ? `<button class="k" data-a="kalender">In Apple-Kalender</button>` : ""}${urls.length ? `<button class="k" data-a="teilen">Fotos teilen</button>` : ""}<button class="k rot" data-a="loeschen">Löschen</button></div>` : ""}`;
   }
-  mal();
+  const merk = () => { const m = $("#merk", w); if (m) { lesen(); m.textContent = meldungsText({ ...e, art }); } };
+  mal(); merk(); w.oninput = w.onchange = merk;
   w.onclick = async ev => {
     const g = ev.target.closest("[data-gross]"); if (g) return gross(urls[g.dataset.gross]);
     const wb = ev.target.closest("[data-wahl] button");
-    if (wb) { lesen(); if (wb.parentElement.dataset.wahl === "art") { art = wb.dataset.w; if (art !== "brief" && !e.datum) { e.datum = heuteT(); } } else e.stufe = wb.dataset.w; return mal(); }
+    if (wb) { lesen(); if (wb.parentElement.dataset.wahl === "art") { art = wb.dataset.w; if (art !== "brief" && !e.datum) { e.datum = heuteT(); } } else e.stufe = wb.dataset.w; mal(); return merk(); }
     const a = ev.target.closest("[data-a]"); if (!a) return;
     const tu = a.dataset.a;
-    if (tu === "ton") return sprich(vorleseText(e));
+    if (tu === "ton") return sprich(vorleseText(e), istBrief(e));
     if (tu === "spaeter") { const s = $("#spaeter", w); s.innerHTML = s.innerHTML ? "" : `<div class="reihe" style="margin-bottom:16px">${spaeterWahl().map(([t, z]) => `<button class="k" data-bis="${z}">${t}</button>`).join("")}</div>`; return $$("[data-bis]", s).forEach(b => b.onclick = async () => { const x = S.eintraege.find(y => y.id === e.id); x.snooze = +b.dataset.bis; await sichern(x); gespeichert = true; blattZu(); zeige(); melde(`Gut. Ich melde mich ${tagWort(tagText(new Date(x.snooze)), true)} um ${uhrT(x.snooze)}.`); }); }
     if (tu === "kalender") return kalender(e, a);
     if (tu === "teilen") return teilen(fotos.map((f, i) => new File([f.daten], `${(e.titel || "Brief").replace(/[^\wäöüÄÖÜß -]/g, "")} ${i + 1}.jpg`, { type: f.typ })));
@@ -426,7 +495,7 @@ async function editor(e, { neu, titel, hinweis, fertig, abbruch } = {}) {
       if (e.wdh) e.anker = +e.datum.slice(8);
       if (art === "termin" && !e.erledigt && !e.wdh && wann(e) + S.ein.terminNachlauf * 36e5 < Date.now()) { melde("Der Termin liegt in der Vergangenheit."); return; }
       await sichern(e); gespeichert = true; blattZu(); zeige();
-      if (fertig) fertig(); else melde(neu ? "Notiert. " + (e.datum ? `Ich denke ${tagWort(e.datum) === "heute" ? "heute " : ""}daran.` : "Ist abgelegt.") : "Gespeichert.");
+      if (fertig) fertig(); else melde((neu ? "Notiert. " : "Gespeichert. ") + (e.erledigt ? "" : meldungsText(e)));
     }
   };
 }
@@ -473,7 +542,7 @@ function ausText(text, ki) {
 function bestaetigen(l, warum, i = 0) {
   const e = l[i], h = [warum, e.geraten && "Du hast keine Uhrzeit genannt, ich habe eine vorgeschlagen."].filter(Boolean).join(" ");
   delete e.geraten;
-  const weiter = () => i + 1 < l.length ? bestaetigen(l, "", i + 1) : melde(l.length > 1 ? "Alles notiert." : "Notiert. Ich denke daran.");
+  const weiter = () => i + 1 < l.length ? bestaetigen(l, "", i + 1) : melde(l.length > 1 ? "Alles notiert." : "Notiert. " + meldungsText(e));
   editor(e, { neu: true, titel: l.length > 1 ? `${i + 1} von ${l.length}` : "Stimmt das so?", hinweis: h, fertig: weiter, abbruch: () => { if (i + 1 < l.length) bestaetigen(l, "", i + 1); } });
 }
 function tippen(vor = "") {
@@ -499,7 +568,7 @@ async function verstehenMit(text, gilt) {
 async function aufnahme() {
   if (!dienstDa()) { tippen(); return melde("Zum Sprechen fehlt noch die Verbindung zu Cloudflare."); }
   if (!navigator.mediaDevices) return tippen();
-  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  still();
   const AC = window.AudioContext || window.webkitAudioContext, ctx = new AC(); ctx.resume();
   let strom, vorbei = false; const teile = [];
   const ende = () => { vorbei = true; S.ring = "ruhe"; S.pegel = 0; clearInterval(uhr); strom && strom.getTracks().forEach(t => t.stop()); ctx.state !== "closed" && ctx.close(); };
@@ -511,9 +580,9 @@ async function aufnahme() {
   catch { if (vorbei) return; blattZu(); tippen(); return melde("Kein Zugriff auf das Mikrofon. Du kannst es in den iPhone-Einstellungen erlauben."); }
   if (vorbei) return strom.getTracks().forEach(t => t.stop());
   S.ring = "hoert"; const start = Date.now(), rate = ctx.sampleRate;
-  const q = ctx.createMediaStreamSource(strom), p = ctx.createScriptProcessor(4096, 1, 1), still = ctx.createGain(); still.gain.value = 0;
+  const q = ctx.createMediaStreamSource(strom), p = ctx.createScriptProcessor(4096, 1, 1), stumm = ctx.createGain(); stumm.gain.value = 0;
   p.onaudioprocess = ev => { if (vorbei) return; const d = ev.inputBuffer.getChannelData(0); teile.push(new Float32Array(d)); let s = 0; for (const x of d) s += x * x; S.pegel = Math.min(1, Math.sqrt(s / d.length) * 7); };
-  q.connect(p); p.connect(still); still.connect(ctx.destination);
+  q.connect(p); p.connect(stumm); stumm.connect(ctx.destination);
   const k = $(".haupt", w); k.disabled = false;
   uhr = setInterval(() => { const s = Math.floor((Date.now() - start) / 1000); $(".ringmitte b", w).textContent = `${Math.floor(s / 60)}:${zwei(s % 60)}`; if (s >= 45) k.click(); }, 250);
   k.onclick = async () => {
@@ -577,7 +646,7 @@ function brief() {
     const g = /^\d{4}-\d\d-\d\d$/, t = x => String(x ?? "").trim();
     const e = { id: neueId(), art: "brief", titel: t(d.titel).slice(0, 120), absender: t(d.absender).slice(0, 120), betrag: t(d.betrag).slice(0, 40), datum: g.test(d.frist) ? d.frist : "", briefdatum: g.test(d.briefdatum) ? d.briefdatum : "", kategorie: S.ein.kategorien.includes(d.kategorie) ? d.kategorie : S.ein.kategorien.at(-1) || "", notiz: t(d.zusammenfassung).slice(0, 600), stufe: "normal", wdh: "", zeit: "", fotos: ids, erstellt: Date.now(), erledigt: null, snooze: null };
     S.zu = null; zu();
-    editor(e, { neu: true, titel: d.titel ? "Stimmt das so?" : "Brief", hinweis, fertig: () => melde(e.datum ? `Abgelegt. Ich achte auf die Frist ${tagWort(e.datum, true)}.` : "Abgelegt."), abbruch: async () => { for (const id of ids) await lager("fotos", "readwrite", s => s.delete(id)); } });
+    editor(e, { neu: true, titel: d.titel ? "Stimmt das so?" : "Brief", hinweis, fertig: () => melde("Abgelegt. " + meldungsText(e)), abbruch: async () => { for (const id of ids) await lager("fotos", "readwrite", s => s.delete(id)); } });
   };
   const ablegen = (b, id) => s => s.put({ id, typ: "image/jpeg", daten: b.puffer });
   w.onclick = async ev => {
@@ -650,6 +719,14 @@ async function einrichten() {
     if (s && s.passt && s.db) { setzVerbunden(true); planSenden(); $("[data-p]", w).onclick = pushKnopf; }
   };
 }
+function azure() {
+  const w = blatt(kopf("Azure-Stimme") + `<p class="leise">Einmalig, am besten am Rechner. Im Gratis-Tarif F0 entstehen keine Kosten.</p>
+    <div class="schritt"><h3>1. Speech anlegen</h3><ol><li>Auf portal.azure.com mit einem Microsoft-Konto anmelden. Beim ersten Mal kann eine Karte zur Prüfung verlangt werden.</li><li>„Ressource erstellen“, nach <code>Speech</code> suchen, Erstellen.</li><li>Ressourcengruppe neu: <code>jarvis</code>. Region: West Europe. Name frei wählbar.</li><li>Tarif: unbedingt <code>Free F0</code>. Dann Überprüfen + erstellen.</li></ol></div>
+    <div class="schritt"><h3>2. Schlüssel holen</h3><p>In der Ressource links „Schlüssel und Endpunkt“ öffnen. Du brauchst Schlüssel 1 und Standort/Region.</p></div>
+    <div class="schritt"><h3>3. In Cloudflare eintragen</h3><p>Im Worker unter Settings, Variables and Secrets, Add:</p><ul><li>Typ Secret, Name <code>AZURE_KEY</code>, Wert: Schlüssel 1</li><li>Typ Text, Name <code>AZURE_REGION</code>, Wert: die Region, zum Beispiel <code>westeurope</code></li></ul><p>Mit Deploy speichern.</p></div>
+    <button class="k haupt breit">Verbindung prüfen</button>`, { zu: () => zeige() });
+  $(".haupt", w).onclick = async () => { await statusHolen(); melde(!S.verbunden ? S.verbText || "Dienst nicht erreichbar" : S.status.stimme ? "Beides ist eingetragen. Ob es stimmt, zeigt „Probe hören“." : "AZURE_KEY oder AZURE_REGION fehlt noch im Worker."); };
+}
 async function pushKnopf() {
   try { await mitteilungenAn(); const r = await ruf("/test", "POST", {}); melde(r.gesendet ? "Testmitteilung ist unterwegs." : "Nicht angekommen: " + r.fehler); if (S.status) S.status.pushFehler = ""; if (S.tab === "heute") kopfMalen(); }
   catch (e) { melde(e.message); }
@@ -666,10 +743,14 @@ function verwaltung(w) {
   w.innerHTML = `<h1 style="margin-bottom:16px">Verwaltung</h1>
   ${teil("Verbindung und Mitteilungen", `<p>${S.verbunden ? "Verbunden mit " + esc(E.dienst.url.replace("https://", "")) : dienstDa() ? esc(S.verbText || "Noch nicht geprüft") : "Noch nicht eingerichtet"}${S.status && S.status.cron ? `. Letzter Weckruf: ${uhrT(S.status.cron)} Uhr` : ""}</p><div class="reihe"><button class="k" data-tu="einrichten">Einrichtung</button><button class="k" data-tu="push">Mitteilung testen</button></div>`)}
   ${teil("Dringlichkeit", `<p class="leise klein">So oft erinnere ich, bis du „Erledigt“ drückst. Angabe in Minuten.</p>${feld("Locker", "stufen.locker", E.stufen.locker, "number", zahl)}${feld("Normal", "stufen.normal", E.stufen.normal, "number", zahl)}${feld("Dringend", "stufen.dringend", E.stufen.dringend, "number", zahl)}`)}
-  ${teil("Vorwarnung", `${feld("Termine: Minuten vorher, mit Komma getrennt", "vorlaufTermin", E.vorlaufTermin.join(", "))}${feld("Briefe: Tage vor der Frist", "vorlaufBrief", E.vorlaufBrief.join(", "))}${feld("Uhrzeit für Briefe", "briefZeit", E.briefZeit, "time")}${feld("Termin ins Archiv nach (Stunden)", "terminNachlauf", E.terminNachlauf, "number", zahl)}${feld("„Später“: Minuten zur Auswahl", "spaeter", E.spaeter.join(", "))}`)}
-  ${teil("Nachtruhe", `${schalt("Nachts nicht stören", "ruhe.an", E.ruhe.an)}<div class="zwei">${feld("Von", "ruhe.von", E.ruhe.von, "time")}${feld("Bis", "ruhe.bis", E.ruhe.bis, "time")}</div><p class="leise klein">Eine Uhrzeit, die du selbst festlegst, gilt auch nachts. Nur Wiederholungen und Vorwarnungen warten bis zum Morgen. Die letzte Vorwarnung vor einem Termin kommt immer.</p>`)}
+  ${teil("Vorwarnung", `${feld("Termine: Minuten vorher, mit Komma getrennt", "vorlaufTermin", E.vorlaufTermin.join(", "))}${schalt("Termine auch genau zur Uhrzeit melden", "terminPuenktlich", E.terminPuenktlich)}${feld("Briefe: Tage vor der Frist", "vorlaufBrief", E.vorlaufBrief.join(", "))}${feld("Uhrzeit für Briefe", "briefZeit", E.briefZeit, "time")}${feld("Termin ins Archiv nach (Stunden)", "terminNachlauf", E.terminNachlauf, "number", zahl)}${feld("„Später“: Minuten zur Auswahl", "spaeter", E.spaeter.join(", "))}`)}
+  ${teil("Nachtruhe", `${schalt("Nachts nicht stören", "ruhe.an", E.ruhe.an)}<div class="zwei">${feld("Von", "ruhe.von", E.ruhe.von, "time")}${feld("Bis", "ruhe.bis", E.ruhe.bis, "time")}</div><p class="leise klein">Eine Uhrzeit, die du selbst festlegst, gilt auch nachts. Nur Wiederholungen und Vorwarnungen warten bis zum Morgen. Die letzte Vorwarnung vor einem Termin und die Meldung zur Uhrzeit kommen immer.</p>`)}
   ${teil("Tageszeiten", `<p class="leise klein">Was ich meine, wenn du „morgen früh“ oder „heute Abend“ sagst.</p><div class="zwei">${Object.entries({ frueh: "Früh", vormittag: "Vormittag", mittag: "Mittag", nachmittag: "Nachmittag", abend: "Abend", nacht: "Nacht", ohne: "Tag ohne Uhrzeit" }).map(([k, n]) => feld(n, "zeiten." + k, E.zeiten[k], "time")).join("")}</div>`)}
-  ${teil("Stimme", `${schalt("Vorlesen", "stimme.an", E.stimme.an)}<label class="f"><span>Stimme</span><select data-p="stimme.name">${auswahl({ "": "Standard", ...Object.fromEntries(stimmen.map(v => [v.name, v.name])) }, E.stimme.name)}</select></label><label class="f"><span>Tempo</span><input type="range" min="0.7" max="1.4" step="0.05" data-p="stimme.tempo" value="${E.stimme.tempo}"></label><button class="k breit" data-tu="probe">${B.ton}Probe hören</button>`)}
+  ${teil("Stimme", `${schalt("Vorlesen", "stimme.an", E.stimme.an)}<div class="f"><span>Welche Stimme?</span>${wahl("quelle", { iphone: "iPhone", natuerlich: "Natürlich" }, E.stimme.quelle)}</div>
+    ${E.stimme.quelle === "natuerlich" ? `${S.status && !S.status.stimme ? `<div class="hinweis">Azure ist noch nicht verbunden, bis dahin spricht Anna.<br><button class="k" data-tu="azure">Azure einrichten</button></div>` : ""}<label class="f"><span>Stimme</span><select data-p="stimme.natuerlich">${auswahl(Object.fromEntries([...new Set([...E.stimmen, E.stimme.natuerlich])].map(x => [x, x.replace(/^[a-z]+-[A-Z]+-|Multilingual|Neural/g, "")])), E.stimme.natuerlich)}</select></label>${schalt("Briefe nur mit iPhone-Stimme vorlesen", "stimme.briefeLokal", E.stimme.briefeLokal)}<p class="leise klein">Die natürliche Stimme kommt von Microsoft, der gesprochene Text geht dorthin. Ist der Schalter an, bleiben Titel, Absender und Beträge aus Briefen auf dem iPhone.</p>`
+    : `<label class="f"><span>Stimme</span><select data-p="stimme.name">${auswahl({ "": "Standard", ...Object.fromEntries(stimmen.map(v => [v.name, v.name])) }, E.stimme.name)}</select></label>`}
+    <label class="f"><span>Tempo</span><input type="range" min="0.7" max="1.4" step="0.05" data-p="stimme.tempo" value="${E.stimme.tempo}"></label><button class="k breit" data-tu="probe">${B.ton}Probe hören</button>
+    ${E.stimme.quelle === "natuerlich" ? `<label class="f" style="margin-top:14px"><span>Stimmen zur Auswahl, eine pro Zeile</span><textarea data-p="stimmen" rows="5" autocapitalize="off" spellcheck="false">${esc(E.stimmen.join("\n"))}</textarea></label><button class="k breit" data-tu="azure">Azure-Anleitung</button>` : ""}`)}
   ${teil("Ton und Sprüche", `<div class="f"><span>Ton</span>${wahl("ton", { butler: "Butler", sachlich: "Sachlich" }, E.ton)}</div>${feld("So nenne ich dich", "name", E.name)}<p class="leise klein">Ein Spruch pro Zeile, ich wechsle ab. Platzhalter: {zeit}, {anzahl}, {titel}, {betrag}, {absender}</p>${Object.entries(SPRUCH_NAMEN).map(([k, n]) => `<label class="f"><span>${n}</span><textarea data-p="sprueche.${k}" rows="3">${esc(E.sprueche[k].join("\n"))}</textarea></label>`).join("")}`)}
   ${teil("Papiere", `<label class="f"><span>Ablage, eine Kategorie pro Zeile. Die letzte gilt für alles Übrige.</span><textarea data-p="kategorien" rows="9">${esc(E.kategorien.join("\n"))}</textarea></label>${schalt("Kopie von Mediathek-Fotos behalten", "fotoKopie", E.fotoKopie)}`)}
   ${teil("KI-Modelle", `<label class="f"><span>Der Reihe nach, eins pro Zeile. Fällt eins aus, übernimmt das nächste.</span><textarea data-p="modelle" rows="5" autocapitalize="off" spellcheck="false">${esc(E.modelle.join("\n"))}</textarea></label>`)}
@@ -680,7 +761,7 @@ function verwaltung(w) {
   w.onchange = async ev => {
     const x = ev.target.closest("[data-p]"); if (!x) return;
     const pf = x.dataset.p.split("."), alt = pf.reduce((o, k) => o[k], E); let v = x.type === "checkbox" ? x.checked : x.value.trim();
-    if (Array.isArray(alt)) { v = x.tagName === "TEXTAREA" ? v.split("\n").map(s => s.trim()).filter(Boolean) : v.split(/[,; ]+/).map(Number).filter(n => n > 0).slice(0, 6); if (!v.length && ["kategorien", "modelle", "spaeter"].includes(pf[0])) { melde("Mindestens ein Eintrag muss bleiben."); return verwaltung(w); } }
+    if (Array.isArray(alt)) { v = x.tagName === "TEXTAREA" ? v.split("\n").map(s => s.trim()).filter(Boolean) : v.split(/[,; ]+/).map(Number).filter(n => n > 0).slice(0, 6); if (!v.length && ["kategorien", "modelle", "spaeter", "stimmen"].includes(pf[0])) { melde("Mindestens ein Eintrag muss bleiben."); return verwaltung(w); } }
     else if (typeof alt === "number") { v = Number(String(v).replace(",", ".")); if (!Number.isFinite(v) || v < (["sperreNach", "backupTage"].includes(pf[0]) ? 0 : pf[0] === "stufen" ? 5 : .5)) { melde(pf[0] === "stufen" ? "Mindestens 5 Minuten." : "Dieser Wert geht nicht."); return verwaltung(w); } }
     else if (x.type === "time" && !v) return verwaltung(w);
     pf.slice(0, -1).reduce((o, k) => o[k], E)[pf.at(-1)] = v; S.nichts = "";
@@ -725,7 +806,7 @@ async function pinNeu(erstes) {
   }
 }
 async function sperren() {
-  if (S.gesperrt) return; if ($(".aufnahme")) blattZu(); S.gesperrt = true; if ("speechSynthesis" in window) speechSynthesis.cancel();
+  if (S.gesperrt) return; if ($(".aufnahme")) blattZu(); S.gesperrt = true; still();
   await entsperren();
 }
 async function entsperren() {
@@ -739,14 +820,18 @@ function eintragOeffnen() { const e = S.oeffne && S.eintraege.find(x => x.id ===
 /* ---------- Bedienung ---------- */
 $("#dock").onclick = ev => { const b = ev.target.closest("button"); if (!b) return; if (b.id === "mikro") aufnahme(); else zeige(b.dataset.tab); };
 $("#seite").addEventListener("click", async ev => {
-  const b = ev.target.closest("[data-tu], [data-wahl=ton] button"); if (!b) return;
-  if (b.dataset.w) { S.ein.ton = b.dataset.w; S.nichts = ""; await einSpeichern(); planBald(); return verwaltung($("#seite")); }
+  const b = ev.target.closest("[data-tu], [data-wahl] button"); if (!b) return;
+  if (b.dataset.w) { if (b.parentElement.dataset.wahl === "quelle") S.ein.stimme.quelle = b.dataset.w; else S.ein.ton = b.dataset.w; S.nichts = ""; await einSpeichern(); planBald(); return verwaltung($("#seite")); }
   const e = S.eintraege.find(x => x.id === b.closest("[data-id]")?.dataset.id);
   const tun = {
-    tag: tagVorlesen, tippen: () => tippen(), foto: brief, einrichten, push: pushKnopf, backup,
+    tag: tagVorlesen, tippen: () => tippen(), foto: brief, einrichten, azure, push: pushKnopf, backup,
     nochmal: async () => { await planSenden(); await statusHolen(); if (S.verbunden) { zeige(); melde("Verbindung steht wieder."); } else melde(S.verbText); },
     haken: async () => { if (!e.erledigt) return erledigen(e); e.erledigt = null; e.vorbei = false; if (e.art === "termin" && wann(e) < Date.now()) return editor(Object.assign(structuredClone(e), { erledigt: null }), { titel: "Neuer Zeitpunkt" }); await sichern(e); zeige(); },
-    auf: () => editor(structuredClone(e)), ton: () => sprich(vorleseText(e)),
+    auf: () => editor(structuredClone(e)), ton: () => sprich(vorleseText(e), istBrief(e)),
+    worker: () => {
+      const w = blatt(kopf("Worker-Code") + `<ol><li>Unten den Code kopieren. Am Rechner geht es auch über cloudflare-worker.js in deinem GitHub-Repo.</li><li>In Cloudflare den Worker öffnen, „Edit code“.</li><li>Alles markieren, löschen, einfügen, Deploy.</li></ol><p class="leise">Datenbank, Schlüssel und Wecker bleiben, wie sie sind.</p><button class="k haupt breit" disabled>Code wird geladen</button>`, { zu: () => { zeige(); statusHolen().then(() => zeige()); } }), k = $(".haupt", w);
+      fetch("cloudflare-worker.js", { cache: "no-store" }).then(r => { if (!r.ok) throw 0; return r.text(); }).then(t => { k.disabled = false; k.textContent = "Code kopieren"; k.onclick = () => navigator.clipboard.writeText(t).then(() => melde("Kopiert.")); }).catch(() => { k.textContent = "cloudflare-worker.js fehlt auf GitHub"; });
+    },
     probe: () => sprich(`${gruss()} ${lageSatz()}`), einspielen: () => { S.auswahl = Date.now(); $("#backupdatei").click(); },
     pin: async () => { const alt = await pinFeld("PIN ändern", "Erst die bisherige PIN", pinPruefen, true); const ok = alt && await pinNeu(false); $("#sperre").hidden = true; if (ok) melde("PIN geändert."); },
     standard: async () => { if (!confirm("Alle Einstellungen auf Standard setzen? Einträge, Verbindung und PIN bleiben.")) return; S.ein = { ...structuredClone(STANDARD), dienst: S.ein.dienst }; await einSpeichern(); darstellung(); planBald(); zeige(); melde("Standardwerte sind aktiv."); },
@@ -774,6 +859,7 @@ if ("serviceWorker" in navigator) {
 (async function start() {
   try {
     S.ein = mischen(STANDARD, await kvLies("einstellungen")); S.eintraege = await lager("eintraege", "readonly", s => s.getAll()); S.backup = await kvLies("backup");
+    if (await kvLies("version") !== VERSION) { await kvSetz("planOffen", true); await kvSetz("version", VERSION); }
   } catch { $("#sperre").hidden = false; $("#sperre").innerHTML = "<h1>Speicher gesperrt</h1><p>Der Browser lässt Jarvis nichts speichern. Privates Surfen ausschalten und neu öffnen.</p>"; return; }
   S.oeffne = new URLSearchParams(location.search).get("e") || ""; if (S.oeffne) history.replaceState(null, "", "./");
   darstellung(); navigator.storage?.persist?.().catch(() => {});

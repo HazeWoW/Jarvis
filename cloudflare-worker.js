@@ -1,5 +1,5 @@
 /* ============================================================
-   JARVIS – Cloudflare-Dienst                      Version 1.0.0
+   JARVIS – Cloudflare-Dienst                      Version 1.1.0
    Aufgaben: Sprache in Text, Text und Briefe verstehen (Workers AI),
    Erinnerungen jede Minute prüfen und aufs iPhone schicken.
 
@@ -8,6 +8,9 @@
      AI          Workers AI
      SCHLUESSEL  Secret, den die App erzeugt
      Cron        * * * * *
+   Nur für die natürliche Stimme:
+     AZURE_KEY     Secret, Schlüssel der Speech-Ressource
+     AZURE_REGION  z. B. westeurope
 
    ===== HIER ANPASSEN (nur Standardwerte) =====
    Alles Übliche stellst du in der App unter Verwaltung ein.        */
@@ -18,9 +21,10 @@ const MODELLE_STANDARD = [
   "@cf/mistralai/mistral-small-3.1-24b-instruct",
 ];
 const SPRACHMODELL = "@cf/openai/whisper-large-v3-turbo";
+const VORAUS = 90;          // Sekunden, die beim Wecken vorausgeschaut wird
 /* ===== ENDE ANPASSEN ===== */
 
-const VERSION = "1.0.0";
+const VERSION = "1.1.0";
 const MIN = 60000;
 const te = new TextEncoder();
 
@@ -44,8 +48,7 @@ export default {
     }
   },
   async scheduled(ereignis, env) {
-    await tabellen(env.DB);
-    await pruefen(env, Date.now());
+    await wecken(env);
   },
 };
 
@@ -66,7 +69,7 @@ async function weg(request, env, antwort, kopf) {
   const erlaubt = !!env.SCHLUESSEL && gleich(request.headers.get("x-schluessel") || "", String(env.SCHLUESSEL).trim());
 
   if (pfad === "/" || pfad === "/status") {
-    const s = { dienst: "jarvis", version: VERSION, schluessel: !!env.SCHLUESSEL, passt: erlaubt, db: !!env.DB, ki: !!env.AI };
+    const s = { dienst: "jarvis", version: VERSION, schluessel: !!env.SCHLUESSEL, passt: erlaubt, db: !!env.DB, ki: !!env.AI, stimme: !!(env.AZURE_KEY && env.AZURE_REGION) };
     if (erlaubt && env.DB) {
       try {
         await tabellen(env.DB);
@@ -80,6 +83,23 @@ async function weg(request, env, antwort, kopf) {
   }
 
   if (!erlaubt) return antwort({ fehler: "schluessel" }, 401);
+
+  /* --- Stimme (Azure) --- */
+  if (m === "POST" && pfad === "/stimme") {
+    if (!env.AZURE_KEY || !env.AZURE_REGION) return antwort({ fehler: "stimme_fehlt" }, 503);
+    const d = await request.json();
+    const region = String(env.AZURE_REGION).toLowerCase().replace(/[^a-z0-9]/g, "");
+    const stimme = /^[a-z]{2,3}-[A-Z]{2}-[A-Za-z0-9:]+$/.test(d.stimme) ? d.stimme : "de-DE-ConradNeural";
+    const tempo = Math.round((Math.min(2, Math.max(.5, Number(d.tempo) || 1)) - 1) * 100);
+    const text = String(d.text || "").slice(0, 3000).replace(/[<>&"']/g, c => `&#${c.charCodeAt(0)};`).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, " ");
+    const a = await fetch(`https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+      method: "POST",
+      headers: { "Ocp-Apim-Subscription-Key": String(env.AZURE_KEY).trim(), "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "Jarvis" },
+      body: `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="de-DE"><voice name="${stimme}"><prosody rate="${tempo >= 0 ? "+" : ""}${tempo}%">${text}</prosody></voice></speak>`,
+    });
+    if (!a.ok) return antwort({ fehler: a.status === 401 || a.status === 403 ? "stimme_schluessel" : a.status === 429 ? "stimme_voll" : a.status === 400 ? "stimme_name" : "stimme_fehler", text: String(a.status) }, 502);
+    return new Response(a.body, { headers: { ...kopf, "Content-Type": "audio/mpeg" } });
+  }
 
   /* --- KI --- */
   if (pfad.startsWith("/ki/") && !env.AI) return antwort({ fehler: "ki_fehlt" }, 503);
@@ -231,32 +251,55 @@ async function planUebernehmen(db, d, jetzt) {
   for (let i = 0; i < arbeit.length; i += 40) await db.batch(arbeit.slice(i, i + 40));
 }
 
+const schlafe = ms => new Promise(r => setTimeout(r, ms));
+
+/* Cloudflare weckt nicht sekundengenau. Darum: Fälliges sofort schicken, dann
+   die nächsten 90 Sekunden vorausschauen und jeweils bis zur genauen Zeit warten. */
+async function wecken(env) {
+  await tabellen(env.DB);
+  const start = Date.now(), ende = start + VORAUS * 1000;
+  await schreib(env.DB, "cron", start);
+  await pruefen(env, start);
+  let zuletzt = start;
+  for (let i = 0; i < 6; i++) {
+    const z = await env.DB.prepare("SELECT MIN(naechste) AS n FROM plan WHERE naechste>? AND naechste<=?").bind(zuletzt, ende).first();
+    if (!z || !z.n) return;
+    while (Date.now() < z.n) await schlafe(z.n - Date.now());
+    await pruefen(env, Math.max(Date.now(), z.n));
+    zuletzt = z.n;
+  }
+}
+
 async function pruefen(env, jetzt) {
   const db = env.DB;
-  await schreib(db, "cron", jetzt);
+  /* Frisch lesen: inzwischen Erledigtes oder Verschobenes ist dann schon weg. */
   const faellig = (await db.prepare("SELECT * FROM plan WHERE naechste IS NOT NULL AND naechste<=? ORDER BY naechste LIMIT 40").bind(jetzt).all()).results;
   if (!faellig.length) return 0;
+  if (!(await db.prepare("SELECT COUNT(*) AS n FROM geraete").first()).n) return 0;
   const ein = JSON.parse((await lies(db, "einstellungen")) || "{}");
-  const liste = faellig.map(z => ({ z, e: JSON.parse(z.daten) }));
-  const offen = (await db.prepare("SELECT COUNT(*) AS n FROM plan WHERE anzahl>0 AND naechste IS NOT NULL AND naechste>?").bind(jetzt).first()).n + liste.length;
+  /* Zwei Weckläufe können sich überlappen: Wer den Eintrag zuerst weiterstellt, schickt ihn. */
+  const alle = faellig.map(z => { const e = JSON.parse(z.daten); return { z, e, neu: naechster(e, jetzt, jetzt, ein.ruhe) }; });
+  const erg1 = await db.batch(alle.map(({ z, neu }) =>
+    db.prepare("UPDATE plan SET letzte=?,anzahl=anzahl+1,naechste=? WHERE id=? AND sig=? AND naechste=?").bind(jetzt, neu, z.id, z.sig, z.naechste)));
+  const liste = alle.filter((x, i) => erg1[i].meta.changes === 1);
+  if (!liste.length) return 0;
+  const offen = (await db.prepare("SELECT COUNT(*) AS n FROM plan WHERE anzahl>0 AND naechste IS NOT NULL").first()).n + liste.filter(x => x.neu === null).length;
 
-  let erg;
+  let gesendet = 0;
   if (liste.length > 2) {
-    erg = await anAlle(env, {
+    gesendet = (await anAlle(env, {
       titel: `${liste.length} Dinge warten auf dich`,
       text: liste.slice(0, 4).map(x => x.e.titel).join(", ") + (liste.length > 4 ? " und mehr" : ""),
       id: "", zahl: offen,
-    });
+    })).gesendet;
   } else {
-    for (const { z, e } of liste) {
-      const r = await anAlle(env, { titel: e.titel, text: spruch(e, z.anzahl, jetzt, ein.sprueche || {}), id: e.id, zahl: offen });
-      if (!erg || r.gesendet) erg = r;
-    }
+    for (const { z, e } of liste) gesendet += (await anAlle(env, { titel: e.titel, text: spruch(e, z.anzahl, jetzt, ein.sprueche || {}), id: e.id, zahl: offen })).gesendet;
   }
-  /* Nichts angekommen: stehen lassen, nächste Minute neuer Versuch. */
-  if (!erg.gesendet) return 0;
-  await db.batch(liste.map(({ z, e }) =>
-    db.prepare("UPDATE plan SET letzte=?,anzahl=anzahl+1,naechste=? WHERE id=?").bind(jetzt, naechster(e, jetzt, jetzt, ein.ruhe), z.id)));
+  /* Nichts angekommen: zurückstellen, beim nächsten Wecken neuer Versuch. */
+  if (!gesendet) {
+    await db.batch(liste.map(({ z }) => db.prepare("UPDATE plan SET letzte=?,anzahl=?,naechste=? WHERE id=? AND sig=? AND letzte=?").bind(z.letzte, z.anzahl, z.naechste, z.id, z.sig, jetzt)));
+    return 0;
+  }
   return liste.length;
 }
 
@@ -268,7 +311,7 @@ function zeitWort(t, jetzt, mitUhr) {
 }
 function spruch(e, anzahl, jetzt, s) {
   let l, mitUhr = true;
-  if (e.art === "termin") l = s.termin;
+  if (e.art === "termin") l = e.faellig - jetzt < MIN ? (s.termin_jetzt || ["Es ist so weit."]) : s.termin;
   else if (e.art === "brief") {
     mitUhr = false;
     const a = tag(jetzt), f = tag(e.faellig);

@@ -1,5 +1,5 @@
-/* Jarvis – Hintergrund: Offline-Start und Mitteilungen.   Version 1.0.0 */
-const LAGER = "jarvis-1.0.0";
+/* Jarvis – Hintergrund: Offline-Start und Mitteilungen.   Version 1.1.0 */
+const LAGER = "jarvis-1.1.0";
 const DATEIEN = ["./", "index.html", "style.css", "zeit.js", "app.js", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(LAGER).then(c => c.addAll(DATEIEN.map(d => new Request(d, { cache: "reload" })))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => { e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith("jarvis-") && k !== LAGER).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
